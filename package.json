@@ -1,0 +1,25 @@
+{
+  "name": "clip-keep",
+  "version": "1.0.0",
+  "description": "ClipKeep – Social Media Downloader backend",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "express": "^4.21.2",
+    "uuid": "^11.0.3"
+  },
+  "keywords": [],
+  "author": "BIGRIDZ STUDIO",
+  "license": "ISC",
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "externalRequirements": {
+    "yt-dlp": "yt-dlp.exe must be present in the project root directory",
+    "ffmpeg": "FFmpeg must be installed and available on PATH for video/audio merging and conversion"
+  }
+}

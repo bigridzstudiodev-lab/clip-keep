@@ -1,0 +1,642 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>ClipKeep – Social Media Downloader</title><meta name="theme-color" content="#14246b"><meta name="apple-mobile-web-app-capable" content="yes"><link rel="manifest" href="/manifest.webmanifest">
+
+<style>
+:root{
+--bg:#f6f8fc;--sf:#fff;--sf2:#eef2f9;--tx:#0b1220;
+--mu:#5b6780;--bd:#e1e7f2;--ac:#2563eb;
+--er:#dc2626;--ok:#16a34a;
+}
+@media(prefers-color-scheme:dark){
+:root:not([data-theme="light"]){
+--bg:#080c18;--sf:#111830;--sf2:#18213f;
+--tx:#e9eefb;--mu:#8e9bbb;--bd:#222c4d;
+--ac:#4f8bff;--er:#f87171;--ok:#4ade80;
+}}
+:root[data-theme="dark"]{
+--bg:#080c18;--sf:#111830;--sf2:#18213f;
+--tx:#e9eefb;--mu:#8e9bbb;--bd:#222c4d;
+--ac:#4f8bff;--er:#f87171;--ok:#4ade80;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:hidden}
+.wrap{max-width:900px;margin:0 auto;padding:0 18px}
+.hero{position:relative;overflow:hidden;background:linear-gradient(160deg,#070d24 0%,#14246b 55%,#1d4ed8 100%);color:#fff;padding-top:env(safe-area-inset-top,0px)}
+header{position:relative;z-index:2}
+header .wrap{display:flex;align-items:center;height:68px}
+.logo{display:flex;align-items:center;gap:10px;font-weight:800;font-size:20px;letter-spacing:-.02em}
+.logo i{width:34px;height:34px;border-radius:10px;background:#fff;color:#1d4ed8;display:grid;place-items:center}
+.badge{margin-left:auto;font-size:12px;font-weight:600;padding:6px 13px;border-radius:99px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.22)}
+.ibtn,.ibadge{margin-left:10px;font:inherit;font-size:13px;font-weight:600;color:#fff;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.28);padding:6px 14px;border-radius:99px}
+.ibtn{cursor:pointer}
+.ibtn[hidden],.ibadge[hidden]{display:none!important}
+.hc{position:relative;z-index:2;text-align:center;padding:44px 18px 120px}
+.hc h1{font-size:clamp(32px,7vw,56px);line-height:1.06;letter-spacing:-.04em;margin:0 auto 16px;max-width:720px;font-weight:800}
+.hc p{margin:0 auto;max-width:540px;color:rgba(255,255,255,.78);font-size:17px}
+.up{opacity:0;transform:translateY(18px);animation:up .7s cubic-bezier(.2,.7,.2,1) forwards}
+.d1{animation-delay:.08s}.d2{animation-delay:.18s}.d3{animation-delay:.3s}
+@keyframes up{to{opacity:1;transform:none}}
+.tool{position:relative;z-index:3;margin-top:-84px;background:var(--sf);border:1px solid var(--bd);border-radius:24px;padding:22px;box-shadow:0 2px 4px rgba(8,16,48,.05),0 28px 70px rgba(8,16,48,.22);animation:up .8s .35s cubic-bezier(.2,.7,.2,1) both}
+.row{display:flex;gap:10px}
+.in{flex:1;min-width:0;border:1.5px solid var(--bd);background:var(--bg);color:var(--tx);border-radius:14px;padding:15px 16px;font:inherit;outline:none;transition:border-color .15s,box-shadow .15s}
+.in:focus{border-color:var(--ac);box-shadow:0 0 0 4px rgba(37,99,235,.16)}
+.btn{position:relative;overflow:hidden;border:0;border-radius:14px;background:var(--ac);color:#fff;font:inherit;font-weight:700;padding:15px 26px;cursor:pointer;white-space:nowrap;box-shadow:0 6px 18px rgba(37,99,235,.32);transition:transform .15s,box-shadow .15s}
+.btn:hover{transform:translateY(-1px);box-shadow:0 10px 24px rgba(37,99,235,.4)}
+.btn:active{transform:scale(.98)}
+.btn.g{background:var(--sf2);color:var(--tx);box-shadow:none}
+.btn.s{padding:9px 15px;font-size:14px;border-radius:11px}
+.btn:disabled{opacity:.6;cursor:default}
+@media(max-width:540px){.row.stack{flex-direction:column}.row.stack .btn{width:100%}}
+.hint{margin-top:12px;min-height:24px;font-size:13px;color:var(--mu)}
+.tag{display:inline-block;font-size:12px;font-weight:700;padding:3px 10px;border-radius:99px;background:rgba(37,99,235,.12);color:var(--ac);animation:pop .3s}
+@keyframes pop{from{transform:scale(.7);opacity:0}}
+.msg{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:12px 14px;border-radius:12px;font-size:14px;margin-top:12px;animation:up .35s both}
+.msg.er{background:rgba(220,38,38,.1);color:var(--er)}
+.msg.ok{background:rgba(22,163,74,.1);color:var(--ok)}
+.msg.in2{background:var(--sf2);color:var(--mu)}
+.res{margin-top:18px;border:1px solid var(--bd);border-radius:18px;overflow:hidden;background:var(--bg)}
+.res:not(.hid){animation:slide .5s cubic-bezier(.2,.7,.2,1)}
+@keyframes slide{from{opacity:0;transform:translateY(22px) scale(.98)}}
+.rh{display:flex;gap:14px;padding:14px}
+.rh img{width:140px;height:88px;object-fit:cover;border-radius:12px;background:var(--sf2);flex:none}
+.rh b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;line-height:1.3}
+.rh small{display:block;color:var(--mu);margin-top:4px}
+@media(max-width:480px){.rh{flex-direction:column}.rh img{width:100%;height:auto;aspect-ratio:16/9}}
+.smart{padding:0 14px 14px}
+.smart .btn{width:100%;padding:16px}
+.sec{border-top:1px solid var(--bd);padding:14px}
+.sec h3{margin:0 0 10px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
+.fmt{display:inline-flex;background:var(--sf2);border-radius:11px;padding:3px;margin-bottom:12px}
+.fmt button{border:0;background:none;color:var(--mu);font:inherit;font-size:13px;font-weight:600;padding:7px 16px;border-radius:9px;cursor:pointer}
+.fmt button.on{background:var(--sf);color:var(--tx);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.opts{display:grid;grid-template-columns:repeat(auto-fill,minmax(124px,1fr));gap:8px}
+.opts button{border:1px solid var(--bd);background:var(--sf);color:var(--tx);border-radius:13px;padding:12px;text-align:left;font:inherit;cursor:pointer;transition:transform .15s,border-color .15s,box-shadow .15s;animation:pop .35s both}
+.opts button:hover{border-color:var(--ac);transform:translateY(-2px);box-shadow:0 8px 18px rgba(37,99,235,.14)}
+.opts b{display:block}
+.opts small{color:var(--mu);font-size:12px}
+dl.meta{display:grid;grid-template-columns:auto 1fr;gap:6px 18px;margin:0;font-size:14px}
+dl.meta dt{color:var(--mu)}
+dl.meta dd{margin:0;overflow-wrap:anywhere}
+.acts{display:flex;gap:8px;flex-wrap:wrap}
+.trust{display:flex;gap:8px 22px;justify-content:center;flex-wrap:wrap;margin:22px 0 0;font-size:13px;color:var(--mu)}
+.blk{padding:68px 0 0}
+.blk h2{font-size:28px;letter-spacing:-.03em;margin:0 0 6px;text-align:center;font-weight:800}
+.blk .lead{text-align:center;color:var(--mu);margin:0 0 28px}
+.rv{opacity:0;transform:translateY(24px);transition:opacity .7s,transform .7s cubic-bezier(.2,.7,.2,1)}
+.rv.in{opacity:1;transform:none}
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.step{background:var(--sf);border:1px solid var(--bd);border-radius:18px;padding:22px;transition:transform .2s,box-shadow .2s}
+.step:hover{transform:translateY(-4px);box-shadow:0 16px 36px rgba(8,16,48,.1)}
+.step .n{display:grid;place-items:center;width:40px;height:40px;border-radius:12px;background:linear-gradient(135deg,#2563eb,#7c3aed);color:#fff;font-weight:800;margin-bottom:12px}
+.step b{display:block;margin-bottom:4px}
+.step p{margin:0;color:var(--mu);font-size:14px}
+@media(max-width:640px){.steps{grid-template-columns:1fr}}
+.mq{overflow:hidden;-webkit-mask-image:linear-gradient(90deg,transparent,#000 12%,#000 88%,transparent);mask-image:linear-gradient(90deg,transparent,#000 12%,#000 88%,transparent)}
+.mt{display:flex;gap:10px;width:max-content;animation:mq 34s linear infinite}
+.mq:hover .mt{animation-play-state:paused}
+@keyframes mq{to{transform:translateX(-50%)}}
+.mt span{font-size:14px;font-weight:600;color:var(--mu);border:1px solid var(--bd);background:var(--sf);padding:9px 18px;border-radius:99px}
+.faq{max-width:680px;margin:0 auto;display:grid;gap:10px}
+.faq details{background:var(--sf);border:1px solid var(--bd);border-radius:14px;padding:0 18px}
+.faq details[open]{border-color:var(--ac)}
+.faq summary{cursor:pointer;font-weight:600;padding:16px 0;list-style:none;display:flex;justify-content:space-between;gap:12px}
+.faq summary::-webkit-details-marker{display:none}
+.faq summary:after{content:"+";color:var(--ac);font-size:22px;line-height:1;transition:transform .25s}
+.faq details[open] summary:after{transform:rotate(45deg)}
+.faq p{margin:0 0 16px;color:var(--mu);font-size:15px;animation:up .35s both}
+footer{margin-top:72px;background:#070d24;color:#9fb0d6;padding:30px 0;text-align:center;font-size:14px}
+footer nav{display:flex;gap:20px;justify-content:center;flex-wrap:wrap;margin-bottom:12px}
+footer a{color:#fff;text-decoration:none;font-weight:600;cursor:pointer;opacity:.9}
+footer a:hover{opacity:1;text-decoration:underline}
+dialog{border:1px solid var(--bd);border-radius:18px;background:var(--sf);color:var(--tx);max-width:560px;width:calc(100% - 32px);padding:24px;max-height:80vh}
+dialog[open]{animation:slide .3s}
+dialog::backdrop{background:rgba(5,10,30,.6);backdrop-filter:blur(3px)}
+dialog h2{margin:0 0 10px}
+dialog p{font-size:14px;color:var(--mu)}
+.hid{display:none!important}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}.up,.rv{opacity:1;transform:none}}
+@media(max-width:640px){.hc{padding:30px 18px 92px}.tool{margin-top:-66px;padding:16px;border-radius:20px}.badge{display:none}.ibtn,.ibadge{margin-left:auto}.blk{padding-top:52px}}
+.fn{width:100%;margin-bottom:10px;padding:12px 14px}
+.pg{height:8px;background:var(--sf2);border-radius:99px;overflow:hidden;margin-top:12px}
+.pg i{display:block;height:100%;width:0;background:var(--ac);border-radius:99px;transition:width .35s}
+.ad{margin:30px auto 0;max-width:728px;min-height:100px;contain:layout}
+.ad small{display:block;text-align:center;font-size:11px;color:var(--mu);letter-spacing:.06em;text-transform:uppercase;margin-bottom:6px}
+
+.tip{
+position:fixed;left:12px;right:12px;
+bottom:calc(12px + env(safe-area-inset-bottom,0px));
+z-index:20;max-width:420px;margin:0 auto;
+background:var(--sf);border:1px solid var(--bd);
+border-radius:16px;padding:14px;
+box-shadow:0 14px 40px rgba(8,16,48,.25);
+display:flex;gap:10px;align-items:center;
+font-size:14px;animation:slide .4s;
+}
+.tip[hidden]{display:none!important}
+.tip-copy{flex:1;min-width:0}
+.tip-copy small{display:block;margin-top:4px;font-size:11px;font-weight:700;letter-spacing:.03em;color:var(--ac)}
+.tip button.x2{border:0;background:none;color:var(--mu);font-size:22px;cursor:pointer;line-height:1;padding:4px;flex:none}
+dialog.sheet{max-width:480px;padding:20px;position:relative}
+@media(max-width:560px){dialog.sheet{margin:auto 0 0;width:100%;max-width:none;border-radius:22px 22px 0 0;max-height:88vh;padding-bottom:calc(20px + env(safe-area-inset-bottom,0px))}}
+.ih{display:flex;gap:12px;align-items:center;padding-right:30px}
+.ih h2{margin:0;font-size:19px}
+.ic{width:46px;height:46px;border-radius:13px;background:rgba(37,99,235,.12);color:var(--ac);display:grid;place-items:center;flex:none}
+.im{font-size:13px;color:var(--mu)}
+.st{margin-left:auto;font-size:11px;font-weight:700;padding:4px 10px;border-radius:99px;background:var(--sf2);color:var(--mu);white-space:nowrap}
+.st.ok{background:rgba(22,163,74,.14);color:var(--ok)}
+.isub{margin:12px 0 10px}
+.pgs{display:flex;gap:5px;margin-bottom:12px}
+.pgs i{flex:1;height:4px;border-radius:9px;background:var(--bd)}
+.pgs i.on{background:var(--ac)}
+.stp{min-height:150px;border:1px solid var(--bd);background:var(--bg);border-radius:16px;padding:16px}
+.stp .k{font-size:12px;font-weight:700;color:var(--ac);text-transform:uppercase;letter-spacing:.06em}
+.stp p{margin:6px 0 12px;font-size:16px;color:var(--tx)}
+.art{display:flex;align-items:center;gap:10px;color:var(--ac)}
+.art .row2{display:flex;align-items:center;gap:10px;background:var(--sf);border:1px solid var(--bd);border-radius:12px;padding:10px 14px;color:var(--tx);font-size:14px;font-weight:600}
+.nav{display:flex;gap:10px;margin:12px 0;justify-content:space-between}
+.ts{font-size:14px;color:var(--mu);margin-top:6px}
+.ts summary{cursor:pointer;font-weight:600}
+.ts ul{padding-left:18px;margin:8px 0 0}
+dialog .x{position:absolute;top:12px;right:12px;border:0;background:var(--sf2);color:var(--tx);width:32px;height:32px;border-radius:50%;font-size:18px;cursor:pointer}
+</style>
+</head>
+
+<body>
+<div class="hero">
+<header>
+<div class="wrap">
+<div class="logo"><i><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v13"/><path d="M7 11l5 5 5-5"/><path d="M5 21h14"/></svg></i>ClipKeep</div>
+<span class="badge">Free · No sign-up</span>
+<button class="ibtn" id="inst" type="button">Install app</button>
+<span class="ibadge" id="ibadge" hidden>Installed</span>
+</div>
+</header>
+<div class="hc">
+<h1 class="up d2">Save public videos, audio and images</h1>
+<p class="up d3">Paste a link from almost any website, pick a quality and save it to your device. No account needed.</p>
+</div>
+</div>
+
+<main class="wrap">
+<div class="tool">
+<div class="row stack">
+<input id="url" class="in" type="text" inputmode="url" placeholder="Paste a link here" autocomplete="off" aria-label="Media link">
+<button class="btn g" id="paste">Paste</button>
+<button class="btn" id="go">Download</button>
+</div>
+<div class="hint" id="hint"></div>
+<div id="status"></div>
+
+<div id="res" class="res hid">
+<div class="rh">
+<img id="th" alt="">
+<div><b id="ti"></b><small id="sub"></small></div>
+</div>
+<div class="smart">
+<input id="fname" class="in fn" type="text" placeholder="File name" maxlength="120">
+<button class="btn" id="smart"></button>
+<div id="prog" class="hid">
+<div class="pg"><i id="pgi"></i></div>
+<div class="hint" id="pgt"></div>
+</div>
+</div>
+<div class="sec">
+<h3>Choose a format</h3>
+<div class="fmt"><button id="fv" class="on">Video</button><button id="fa">Audio</button></div>
+<div class="opts" id="opts"></div>
+</div>
+<div class="sec">
+<h3>Media details</h3>
+<dl class="meta" id="meta"></dl>
+<div class="acts" style="margin-top:12px"><button class="btn g s" id="thumb">Save thumbnail</button></div>
+</div>
+</div>
+</div>
+
+<div class="trust">
+<span>No sign-up</span><span>Files are never stored</span><span>Original quality when available</span><span>Phone and desktop</span>
+</div>
+
+<section class="blk rv">
+<h2>How it works</h2>
+<p class="lead">Three steps, no software to install.</p>
+<div class="steps">
+<div class="step"><div class="n">1</div><b>Paste the link</b><p>Copy a public link and paste it into the box above.</p></div>
+<div class="step"><div class="n">2</div><b>Choose a quality</b><p>Use Smart Download, or pick a video or audio format.</p></div>
+<div class="step"><div class="n">3</div><b>Save to your device</b><p>The file goes to your Downloads folder or the Files app.</p></div>
+</div>
+</section>
+
+<section class="blk rv">
+<h2>Works with many websites</h2>
+<p class="lead">If a link is public, there’s a good chance it works.</p>
+<div class="mq"><div class="mt" id="mt">
+<span>TikTok</span><span>Instagram</span><span>YouTube</span><span>Facebook</span><span>X</span><span>Reddit</span><span>Pinterest</span><span>Vimeo</span><span>Dailymotion</span><span>Twitch</span><span>SoundCloud</span><span>Bandcamp</span><span>Threads</span><span>Tumblr</span>
+</div></div>
+</section>
+
+<section class="blk rv">
+<h2>Questions</h2>
+<p class="lead">Quick answers before you start.</p>
+<div class="faq">
+<details><summary>Do I need an account?</summary><p>No. There is no sign-up and no personal information is needed to download.</p></details>
+<details><summary>Are my files stored?</summary><p>Files are processed temporarily by the server. They are not kept in a download library.</p></details>
+<details><summary>Which links work?</summary><p>Public videos, audio and images from supported websites. Private, deleted or login-only content isn't supported, and DRM-protected media cannot be downloaded.</p></details>
+<details><summary>Why did my download fail?</summary><p>The source may have removed the file, made it private, or blocked requests. Try again later.</p></details>
+</div>
+</section>
+</main>
+
+<footer>
+<div class="wrap">
+<nav>
+<a data-d="d1">Privacy Policy</a>
+<a data-d="d2">Terms of Service</a>
+<a data-d="d3">Copyright &amp; Removal</a>
+<a id="fi">How to install</a>
+</nav>
+<div>© 2026 ClipKeep · Created by BIGRIDZ STUDIO</div>
+</div>
+</footer>
+
+<dialog id="d1"><h2>Privacy Policy</h2><p>ClipKeep does not require an account to download.</p><p>The server may temporarily handle technical information such as your IP address for rate limiting and security.</p><button class="btn s" data-x>Close</button></dialog>
+<dialog id="d2"><h2>Terms of Service</h2><p>Use ClipKeep only for content that you own or have permission to save. Do not use it to infringe copyright or other rights.</p><p>ClipKeep does not bypass DRM, logins or paywalls.</p><button class="btn s" data-x>Close</button></dialog>
+<dialog id="d3"><h2>Copyright &amp; Content Removal</h2><p>ClipKeep retrieves media from public links supplied by users. Rights holders can contact the site operator with evidence of ownership and the relevant link.</p><button class="btn s" data-x>Close</button></dialog>
+
+<dialog id="dI" class="sheet">
+<div class="ih">
+<div class="ic" id="iIc"></div>
+<div><h2 id="iT">Install ClipKeep</h2><div class="im" id="iM"></div></div>
+</div>
+<div style="margin-top:10px"><span class="st" id="iS"></span></div>
+<p class="isub">Add ClipKeep to your home screen for faster access whenever you need it.</p>
+<div class="pgs" id="iP"></div>
+<div class="stp" id="iB"></div>
+<div class="nav">
+<button class="btn g s" id="iBk" type="button">Back</button>
+<button class="btn s" id="iNx" type="button">Next</button>
+</div>
+<button class="btn" id="iGo" type="button" style="width:100%" hidden>Install now</button>
+<details class="ts"><summary>Troubleshooting</summary><ul id="iTs"></ul></details>
+<button class="x" data-x type="button" aria-label="Close">×</button>
+</dialog>
+
+<div class="tip" id="tip" hidden>
+<span class="tip-copy">
+Add ClipKeep to your home screen for quicker access.
+<small>Created by BIGRIDZ STUDIO</small>
+</span>
+<button class="btn s" id="tipGo" type="button">How</button>
+<button class="x2" id="tipX" type="button" aria-label="Dismiss" title="Dismiss">×</button>
+</div>
+
+<script>window.CLIPKEEP_API='';</script>
+<script>
+const $=id=>document.getElementById(id);
+const API_BASE=window.CLIPKEEP_API||'';
+
+if('serviceWorker' in navigator){
+  navigator.serviceWorker.register('/sw.js').catch(()=>{});
+}
+
+// Server connectivity check — runs once on load.
+// Detects file:// context and unreachable server before the user tries to download.
+(async function checkServer(){
+  if(location.protocol==='file:'){
+    document.getElementById('status').innerHTML=
+      '<div class="msg er" style="margin-top:0"><span>&#9888;&#65039; Open ClipKeep via the server, not as a file. '
+      +'Run <b>start.bat</b> (or <code>node server.js</code>), then visit '
+      +'<b>http://127.0.0.1:5000</b> in your browser.</span></div>';
+    ['go','paste'].forEach(id=>{const el=document.getElementById(id);if(el)el.disabled=true;});
+    return;
+  }
+  try{
+    const hc=await fetch((window.CLIPKEEP_API||'')+'/api/health',{cache:'no-store'});
+    if(!hc.ok)throw new Error('status '+hc.status);
+  }catch(e){
+    document.getElementById('status').innerHTML=
+      '<div class="msg er" style="margin-top:0"><span>&#9888;&#65039; Cannot reach the ClipKeep server. '
+      +'Make sure it is running (<b>start.bat</b> or <code>node server.js</code>), '
+      +'then <b>refresh this page</b>.</span></div>';
+  }
+})();
+
+document.querySelectorAll('[data-d]').forEach(a=>a.onclick=()=>$ (a.dataset.d).showModal());
+document.querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>b.closest('dialog').close());
+
+function note(t,c,retry){
+const s=$('status');s.innerHTML='';
+if(!t)return;
+const d=document.createElement('div');d.className='msg '+c;
+const sp=document.createElement('span');sp.textContent=t;d.appendChild(sp);
+if(retry){const b=document.createElement('button');b.className='btn s g';b.textContent='Retry';b.onclick=retry;d.appendChild(b)}
+s.appendChild(d);
+}
+
+const isUrl=v=>{try{return /^https?:$/.test(new URL(v.trim()).protocol)}catch{return false}};
+const host=v=>{try{return new URL(v.trim()).hostname.replace(/^(www|m|vm|vt|mobile)\./,'')}catch{return ''}};
+
+const fmtSize=b=>b?(b>1e9?(b/1e9).toFixed(2)+' GB':(b/1e6).toFixed(1)+' MB'):'Size unknown';
+const fmtDur=s=>s?Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0'):'—';
+
+async function getInfo(url){
+const r=await fetch(API_BASE.replace(/\/+$/,'')+'/api/info',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url})});
+const j=await r.json().catch(()=>({}));
+if(!r.ok)throw new Error(j.error||'Server error ('+r.status+')');
+return j;
+}
+
+const netMsg=e=>{if(!(e instanceof TypeError))return e.message;if(location.protocol==='file:')return 'Open this page via the server (http://127.0.0.1:5000), not as a file.';return 'Cannot reach the server. Make sure it is running, then refresh.';};
+
+$('url').oninput=()=>{
+const v=$('url').value;
+$('hint').innerHTML=isUrl(v)?'Link detected: <span class="tag"></span>':'';
+if(isUrl(v))$('hint').querySelector('.tag').textContent=host(v);
+};
+
+$('paste').onclick=async()=>{
+try{$('url').value=(await navigator.clipboard.readText()).trim();$('url').oninput()}
+catch{note('Clipboard access was blocked. Paste manually.','in2')}
+};
+
+$('url').addEventListener('keydown',e=>{if(e.key==='Enter')$('go').click()});
+
+let info=null,cur='',kind='video';
+
+$('go').onclick=async()=>{
+const url=$('url').value.trim();
+$('res').classList.add('hid');note('');
+if(!isUrl(url))return note('Enter a valid link starting with http or https.','er');
+cur=url;$('go').disabled=true;$('go').textContent='Reading link…';
+try{info=await getInfo(url);show()}
+catch(e){note(netMsg(e),'er',()=>$('go').click())}
+finally{$('go').disabled=false;$('go').textContent='Download'}
+};
+
+function show(){
+$('th').src=info.thumbnail||'';
+$('ti').textContent=info.title||'Untitled';
+$('fname').value='';
+$('fname').placeholder=info.title||'File name';
+$('prog').classList.add('hid');
+const subParts=[info.platform||'Unknown'];
+if(info.uploader)subParts.push(info.uploader);
+if(info.duration)subParts.push(fmtDur(info.duration));
+$('sub').textContent=subParts.filter(x=>x&&x!=='—').join(' · ');
+
+const vids=(info.video||[]).slice().sort((a,b)=>b.height-a.height);
+const best=vids[0],sm=$('smart');
+
+if(best){sm.textContent='Smart Download · '+best.quality_label;sm.onclick=()=>dl({kind:'video',format_id:best.format_id},best.quality_label)}
+else if(info.audio&&info.audio.length){sm.textContent='Smart Download · Audio';sm.onclick=()=>dl({kind:'audio',format_id:info.audio[0].format_id},'Audio')}
+else{sm.textContent='No downloadable formats found';sm.onclick=null}
+
+sm.disabled=!(best||(info.audio&&info.audio.length));
+
+const m=$('meta');m.innerHTML='';
+[['Platform',info.platform||'Unknown'],['Duration',fmtDur(info.duration)],['Video qualities',vids.length?vids.map(v=>v.quality_label).join(', '):'None'],['Audio formats',info.audio&&info.audio.length?info.audio.map(a=>a.quality_label).join(', '):'None'],['Source',host(cur)]].forEach(([k,v])=>{
+const a=document.createElement('dt'),b=document.createElement('dd');a.textContent=k;b.textContent=v;m.append(a,b);
+});
+$('thumb').classList.toggle('hid',!info.thumbnail);
+setKind('video');$('res').classList.remove('hid');
+$('res').scrollIntoView({behavior:'smooth',block:'nearest'});
+}
+
+function setKind(k){
+kind=k;$('fv').classList.toggle('on',k==='video');$('fa').classList.toggle('on',k==='audio');
+const o=$('opts');o.innerHTML='';
+const add=(t,s,fn)=>{
+const b=document.createElement('button');b.innerHTML='<b></b><small></small>';
+b.firstChild.textContent=t;b.lastChild.textContent=s;b.onclick=fn;o.appendChild(b);
+};
+if(k==='video'){
+const v=(info.video||[]).slice().sort((a,b)=>b.height-a.height);
+v.forEach(x=>add(x.quality_label,fmtSize(x.size)+' · '+x.ext.toUpperCase(),()=>dl({kind:'video',format_id:x.format_id},x.quality_label)));
+if(!v.length)o.textContent='No video formats available.';
+}else if(info.audio&&info.audio.length){
+info.audio.forEach(x=>add(x.quality_label,fmtSize(x.size)+' · '+x.ext.toUpperCase(),()=>dl({kind:'audio',format_id:x.format_id},x.quality_label)));
+}else{
+o.textContent='No audio available.';
+}
+}
+$('fv').onclick=()=>setKind('video');
+$('fa').onclick=()=>setKind('audio');
+
+async function dl(o,label){
+const B=API_BASE.replace(/\/+$/,''),box=$('prog'),bar=$('pgi'),txt=$('pgt');
+box.classList.remove('hid');bar.style.width='0%';txt.textContent='Starting…';note('');
+const name=$('fname').value.trim()||(info&&info.title)||'';
+try{
+const r=await fetch(B+'/api/start',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:cur,name,...o})});
+const j=await r.json().catch(()=>({}));
+if(!r.ok)throw new Error(j.error||'Server error ('+r.status+')');
+for(;;){
+await new Promise(f=>setTimeout(f,400));
+const pr=await fetch(B+'/api/progress/'+encodeURIComponent(j.id));
+const p=await pr.json().catch(()=>({}));
+if(!pr.ok||p.state==='error')throw new Error(p.error||'Download expired. Please try again.');
+if(p.state==='cancelled')throw new Error('Download cancelled.');
+bar.style.width=Math.min(p.pct||0,100)+'%';
+if(p.state==='done'){txt.textContent='Ready';break;}
+if(p.state==='extracting')txt.textContent='Extracting information…';
+else if(p.state==='downloading'){let dl='Downloading · '+Math.round(p.pct||0)+'%';if(p.speed)dl+=' · '+p.speed;if(p.totalMB)dl+=' / '+p.totalMB+' MB';if(p.eta&&p.eta!=='NA')dl+=' · '+p.eta+' left';txt.textContent=dl;}else if(p.state==='processing')txt.textContent='Merging audio + video…';
+else txt.textContent=p.processing?'Working…':'Starting…';
+}
+bar.style.width='100%';
+txt.textContent="Handed to your browser\u2019s download manager.";
+const a=document.createElement('a');a.href=B+'/api/file/'+encodeURIComponent(j.id);a.rel='noopener';
+document.body.appendChild(a);a.click();a.remove();
+note('Download started. Check your Downloads folder or Files app.','ok',()=>dl(o,label));
+}catch(e){box.classList.add('hid');note(netMsg(e),'er',()=>dl(o,label))}
+}
+
+$('thumb').onclick=async()=>{
+const u=info&&info.thumbnail;if(!u)return;
+try{
+const r=await fetch(u,{mode:'cors',credentials:'omit'});if(!r.ok)throw new Error();
+const b=await r.blob(),a=document.createElement('a');
+a.href=URL.createObjectURL(b);a.download='thumbnail.jpg';
+document.body.appendChild(a);a.click();a.remove();
+setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+}catch{window.open(u,'_blank','noopener')}
+};
+
+const mt=$('mt');mt.innerHTML+=mt.innerHTML;
+if('IntersectionObserver'in window){
+const io=new IntersectionObserver(es=>es.forEach(e=>{
+if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target)}
+}),{threshold:.12});
+document.querySelectorAll('.rv').forEach(el=>io.observe(el));
+}else document.querySelectorAll('.rv').forEach(el=>el.classList.add('in'));
+
+const UA=navigator.userAgent,TP=navigator.maxTouchPoints||0;
+function detect(){
+let os='other',dev='Device',br='Other browser',k='other';
+if(/iPhone|iPod/.test(UA)){os='ios';dev='iPhone'}
+else if(/iPad/.test(UA)||(/Macintosh/.test(UA)&&TP>1)){os='ios';dev='iPad'}
+else if(/Android/.test(UA)){os='android';dev=/Mobile/.test(UA)?'Android phone':'Android tablet'}
+else if(/Windows/.test(UA)){os='windows';dev='Windows computer'}
+else if(/Mac OS X|Macintosh/.test(UA)){os='mac';dev='Mac'}
+else if(/CrOS|Linux|X11/.test(UA)){os='linux';dev='Linux computer'}
+if(/EdgA|EdgiOS|Edg\//.test(UA)){br='Microsoft Edge';k='chromium'}
+else if(/OPR\/|OPiOS|Opera/.test(UA)){br='Opera';k='chromium'}
+else if(/SamsungBrowser/.test(UA)){br='Samsung Internet';k='samsung'}
+else if(/FxiOS|Firefox/.test(UA)){br='Firefox';k='firefox'}
+else if(/CriOS|Chrome|Chromium/.test(UA)){br='Google Chrome';k='chromium'}
+else if(/Safari/.test(UA)){br='Safari';k='safari'}
+return{os,dev,br,k};
+}
+
+const DV=detect();
+function gkey(d){
+if(d.os==='ios')return d.k==='safari'?(d.dev==='iPad'?'ipad':'iphone'):'iosOther';
+if(d.os==='android')return{chromium:'androidC',samsung:'samsung',firefox:'androidF'}[d.k]||'androidO';
+if(d.os==='mac'&&d.k==='safari')return'macS';
+if(d.k==='chromium')return{windows:'winC',mac:'macC',linux:'linC'}[d.os]||'other';
+if(d.k==='firefox'&&/windows|mac|linux/.test(d.os))return'ffDesk';
+return'other';
+}
+
+const IC={
+share:'<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 15V3M8 7l4-4 4 4M5 11v8a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-8"/></svg>',
+add:'<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M12 8v8M8 12h8"/></svg>',
+dots:'<svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg>',
+dl:'<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4M12 7v5M9.5 10l2.5 2.5L14.5 10"/></svg>'
+};
+
+const S=(t,a)=>[t,a];
+const SAF=[S('Open ClipKeep in Safari.'),S('Tap the Share button.','share'),S('Scroll through the sharing options.'),S('Select “Add to Home Screen”.','add'),S('Confirm the name ClipKeep.'),S('Tap “Add”. ClipKeep will now appear on your home screen.')];
+const CHR=[S('Open ClipKeep in your browser.'),S('Look for the install icon in the address bar, or open the browser menu.','dl'),S('Select “Install ClipKeep”.'),S('Confirm the installation.'),S('Open ClipKeep from the Start menu, Dock, applications list or desktop shortcut.')];
+
+const G={
+iphone:{s:SAF,t:['Make sure you are in Safari, not inside another app’s built-in browser.','If “Add to Home Screen” is missing, scroll further down the share sheet.']},
+ipad:{s:[S('Open ClipKeep in Safari.'),S('Tap the Share icon in the toolbar.','share'),S('Select “Add to Home Screen”.','add'),S('Confirm the app name.'),S('Tap “Add”.')],t:['The Share icon sits at the top of the screen.','If the option is missing, scroll the share sheet.']},
+iosOther:{n:'Safari is the most reliable choice for installing on iPhone and iPad.',s:[S('Copy the ClipKeep link and open it in Safari.')].concat(SAF.slice(1)),t:['Some iOS browsers also offer Add to Home Screen.','Safari is recommended for installation.']},
+androidC:{s:[S('Open ClipKeep in Chrome.'),S('Tap the three-dot menu.','dots'),S('Select “Install app” or “Add to Home screen”.','add'),S('Confirm installation.'),S('Open ClipKeep from your home screen.')],t:['If neither option appears, reload the page.','Make sure you are not in Incognito mode.']},
+samsung:{s:[S('Open ClipKeep in Samsung Internet.'),S('Tap the menu button.','dots'),S('Choose “Add page to” and then “Home screen”.','add'),S('Confirm the name.'),S('Open ClipKeep from your home screen.')],t:['If the option is missing, update Samsung Internet or try Chrome.']},
+androidF:{s:[S('Open ClipKeep in Firefox.'),S('Tap the three-dot menu.','dots'),S('Select “Install” or “Add to Home screen”.','add'),S('Confirm.'),S('Open ClipKeep from your home screen.')],t:['If unavailable, try Chrome.']},
+androidO:{u:1,n:'This browser may not support installing web apps. Try Chrome.',s:[S('Open ClipKeep in Google Chrome.'),S('Tap the three-dot menu.','dots'),S('Select “Install app” or “Add to Home screen”.','add'),S('Confirm installation.')],t:['Look for Add to Home Screen in your current browser menu.']},
+winC:{s:CHR,t:['No install icon? Reload the page and check that you are not in a private window.','Installing needs a secure HTTPS connection.']},
+macC:{s:CHR,t:['No install icon? Reload the page and check that you are not in a private window.']},
+linC:{s:CHR,t:['Installing works in Chromium-based browsers such as Chrome and Edge.']},
+macS:{s:[S('Open ClipKeep in Safari.'),S('Open the Share menu.','share'),S('Select “Add to Dock”.','add'),S('Follow the confirmation steps.')],t:['Add to Dock requires a supported Safari and macOS version.']},
+ffDesk:{u:1,n:'Firefox on computers does not support installing web apps. Try Chrome or Edge.',s:[S('Open ClipKeep in Chrome or Edge.'),S('Use the install icon in the address bar.','dl')],t:['You can still use ClipKeep in Firefox.']},
+other:{u:1,n:'Chrome, Edge and Safari are the safest choices for installing web apps.',s:[S('Open ClipKeep in Chrome, Edge or Safari.'),S('Use the install option in the browser menu.')],t:['You can keep using ClipKeep here without installing.']}
+};
+
+const isStandalone=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+let installed=isStandalone(),deferred=null,gi=0;
+const gk=gkey(DV),GD=G[gk];
+const lsGet=k=>{try{return localStorage.getItem(k)}catch{return null}};
+const lsSet=(k,v)=>{try{localStorage.setItem(k,v)}catch{}};
+
+function status(){
+return installed?['Installed','ok']:deferred?['Ready to install','ok']:GD.u?['Not supported here','']:['Manual steps',''];
+}
+
+function refresh(){
+$('inst').hidden=installed;
+$('ibadge').hidden=!installed;
+const[t,c]=status();
+$('iS').textContent=t;$('iS').className='st '+c;
+$('iIc').innerHTML=/iPhone|phone/i.test(DV.dev)?IC.share:IC.dl;
+$('iM').textContent=DV.dev+' · '+DV.br;
+$('iGo').hidden=!(deferred&&!installed);
+$('iTs').innerHTML='';
+GD.t.forEach(x=>{const li=document.createElement('li');li.textContent=x;$('iTs').appendChild(li)});
+step(gi);
+}
+
+function step(n){
+const s=GD.s;gi=Math.max(0,Math.min(n,s.length-1));
+const b=$('iB');b.innerHTML='';
+if(installed){
+b.textContent='ClipKeep is already installed on this device.';
+$('iP').innerHTML='';$('iBk').hidden=$('iNx').hidden=true;return;
+}
+$('iBk').hidden=$('iNx').hidden=false;
+const k=document.createElement('div');k.className='k';k.textContent='Step '+(gi+1)+' of '+s.length;
+const p=document.createElement('p');p.textContent=s[gi][0];b.append(k,p);
+if(GD.n&&gi===0){const n2=document.createElement('p');n2.style.cssText='font-size:13px;color:var(--mu)';n2.textContent=GD.n;b.appendChild(n2)}
+const a=s[gi][1];
+if(a){
+const d=document.createElement('div');d.className='art';
+if(a==='add'){
+d.innerHTML='<div class="row2">'+IC.add+'<span>Add to Home Screen</span></div>';
+}else d.innerHTML=IC[a];
+b.appendChild(d);
+}
+$('iP').innerHTML=s.map((_,i)=>'<i class="'+(i<=gi?'on':'')+'"></i>').join('');
+$('iBk').disabled=gi===0;
+$('iNx').textContent=gi===s.length-1?'Done':'Next';
+}
+
+$('iBk').onclick=()=>step(gi-1);
+$('iNx').onclick=()=>gi>=GD.s.length-1?$('dI').close():step(gi+1);
+
+function openGuide(){
+gi=0;refresh();$('tip').hidden=true;$('dI').showModal();
+}
+$('fi').onclick=openGuide;
+
+$('dI').addEventListener('close',()=>lsSet('ck_tip','1'));
+
+$('tipX').addEventListener('click',function(e){
+e.preventDefault();
+e.stopPropagation();
+$('tip').hidden=true;
+lsSet('ck_tip','1');
+});
+
+$('tipGo').addEventListener('click',function(){
+$('tip').hidden=true;
+openGuide();
+});
+
+async function nativeInstall(){
+if(!deferred)return false;
+const promptEvent=deferred;
+deferred=null;
+refresh();
+try{
+promptEvent.prompt();
+const r=await promptEvent.userChoice;
+if(r.outcome!=='accepted')note('Installation was cancelled. You can try again any time.','in2');
+}catch{}
+refresh();
+return true;
+}
+
+$('inst').onclick=async()=>{
+if(!(await nativeInstall()))openGuide();
+};
+$('iGo').onclick=async()=>{
+$('dI').close();
+await nativeInstall();
+};
+
+addEventListener('beforeinstallprompt',e=>{
+e.preventDefault();deferred=e;refresh();
+});
+addEventListener('appinstalled',()=>{
+installed=true;deferred=null;refresh();
+});
+if(matchMedia('(display-mode: standalone)').addEventListener){
+matchMedia('(display-mode: standalone)').addEventListener('change',e=>{
+installed=e.matches||navigator.standalone===true;refresh();
+});
+}
+
+refresh();
+
+if(!installed&&!lsGet('ck_tip')){
+setTimeout(()=>{
+if(!installed&&!lsGet('ck_tip')&&!$('dI').open){
+$('tip').hidden=false;
+}
+},12000);
+}
+</script>
+</body>
+</html>
