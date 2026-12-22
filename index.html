@@ -1,0 +1,423 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>My QR Code</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;600;800&display=swap">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jsQR/1.4.0/jsQR.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js"></script>
+<style>
+:root{--bg:#f1f3f0;--card:#fff;--ink:#0f1713;--mut:#66726b;--line:#dde2dd;--ac:#e0a91f;--acink:#1a1400;--bad:#c4402f;--ok:#237a4b;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0c110e;--card:#161d19;--ink:#eef2ee;--mut:#8d9a92;--line:#27302b;--bad:#ff7a66;--ok:#5fd08e}}
+:root[data-theme="dark"]{--bg:#0c110e;--card:#161d19;--ink:#eef2ee;--mut:#8d9a92;--line:#27302b;--bad:#ff7a66;--ok:#5fd08e}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.45 "Bricolage Grotesque",system-ui,sans-serif;min-height:100vh}
+main{max-width:560px;margin:0 auto;padding:18px 16px 124px}
+h1{font-size:30px;font-weight:800;letter-spacing:-.03em;margin:0 0 4px}h2{font-size:20px;margin:0 0 12px;font-weight:600}
+p{margin:0 0 10px;color:var(--mut)}.v{display:none}.v.on{display:block}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;margin-bottom:12px}
+button,select,input,textarea{font:inherit;color:inherit}
+.btn{border:0;background:var(--ac);color:var(--acink);font-weight:600;padding:13px 18px;border-radius:14px;cursor:pointer}
+.btn.g{background:transparent;border:1px solid var(--line);color:var(--ink)}.btn.sm{padding:8px 12px;font-size:14px;border-radius:10px}.btn.w{width:100%}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.sp{justify-content:space-between}
+input[type=text],input[type=url],input[type=tel],input[type=email],input[type=password],textarea,select{width:100%;padding:12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);margin-bottom:10px}
+label{display:block;font-size:14px;color:var(--mut);margin-bottom:4px}
+#cam{position:relative;border-radius:22px;overflow:hidden;background:#000;aspect-ratio:3/4;margin-bottom:12px}
+#cam video{width:100%;height:100%;object-fit:cover}
+#cam .fr{position:absolute;inset:18% 14%;border:3px solid var(--ac);border-radius:22px;box-shadow:0 0 0 999px rgba(0,0,0,.45)}
+#cam .ln{position:absolute;left:14%;right:14%;height:2px;background:var(--ac);top:20%;animation:s 2.2s ease-in-out infinite alternate}
+@keyframes s{to{top:78%}}@media(prefers-reduced-motion:reduce){#cam .ln{animation:none}}
+#cam .msg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;color:#fff;padding:24px}
+.it{display:flex;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}.it:last-child{border:0}
+.it .t{flex:1;min-width:0;cursor:pointer}.it .t b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.it small{color:var(--mut)}
+.tag{font-size:12px;padding:2px 8px;border-radius:99px;background:var(--bg);border:1px solid var(--line);color:var(--mut)}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;justify-content:center;padding:0 12px calc(10px + env(safe-area-inset-bottom,0px));z-index:5;pointer-events:none}
+nav div{display:flex;max-width:520px;width:100%;gap:2px;padding:6px;border-radius:28px;pointer-events:auto;background:color-mix(in srgb,var(--card) 58%,transparent);-webkit-backdrop-filter:blur(22px) saturate(180%);backdrop-filter:blur(22px) saturate(180%);border:1px solid color-mix(in srgb,#fff 45%,transparent);box-shadow:0 10px 30px rgba(0,0,0,.18),inset 0 1px 0 rgba(255,255,255,.5)}
+nav button{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;background:none;border:0;padding:8px 2px 7px;border-radius:22px;font-size:11px;color:var(--mut);cursor:pointer;transition:background .2s,color .2s}
+nav button svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+nav button.on{color:var(--ink);font-weight:600;background:color-mix(in srgb,var(--ac) 28%,transparent);box-shadow:inset 0 1px 0 rgba(255,255,255,.45)}
+#sheet{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:flex-end;justify-content:center;z-index:9}#sheet.on{display:flex}
+#sheet .in{background:var(--bg);width:100%;max-width:560px;border-radius:26px 26px 0 0;padding:20px 16px calc(20px + env(safe-area-inset-bottom,0px));max-height:88vh;overflow:auto;animation:u .2s}
+@keyframes u{from{transform:translateY(40px);opacity:0}}
+.txt{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;word-break:break-word;white-space:pre-wrap;max-height:30vh;overflow:auto;margin:10px 0}
+.warn{background:rgba(196,64,47,.12);border:1px solid var(--bad);color:var(--bad);border-radius:12px;padding:10px 12px;margin:10px 0;font-size:14px}
+#toast{position:fixed;left:50%;bottom:112px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:99px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:20}#toast.on{opacity:1}
+#off{display:none;background:var(--bad);color:#fff;text-align:center;font-size:13px;padding:4px}
+canvas#qr{max-width:100%;height:auto;border-radius:12px;display:block;margin:0 auto}
+.sw{display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+:focus-visible{outline:3px solid var(--ac);outline-offset:2px}
+body{background-image:radial-gradient(60% 40% at 90% 0%,color-mix(in srgb,var(--ac) 11%,transparent),transparent),radial-gradient(55% 35% at 0% 100%,color-mix(in srgb,#3b82f6 7%,transparent),transparent);background-attachment:fixed}
+.cp{width:100%;height:42px;border:0;background:none;padding:0;margin-bottom:6px}
+.chip{width:34px;height:34px;border-radius:50%;border:2px solid var(--line);cursor:pointer;padding:0}
+.pv{background:repeating-conic-gradient(var(--line) 0 25%,transparent 0 50%) 50%/16px 16px;border-radius:16px;padding:14px;min-height:60px}
+#qrimg{max-width:100%;height:auto;margin:0 auto;border-radius:10px}
+.tl{position:absolute;top:14px;right:14px;width:48px;height:48px;border-radius:50%;display:flex;align-items:center;justify-content:center;border:1px solid rgba(255,255,255,.4);color:#fff;cursor:pointer;z-index:2;background:rgba(255,255,255,.18);-webkit-backdrop-filter:blur(14px) saturate(160%);backdrop-filter:blur(14px) saturate(160%);transition:background .2s,color .2s,box-shadow .2s}
+.tl.on{background:var(--ac);color:var(--acink);box-shadow:0 0 22px 4px color-mix(in srgb,var(--ac) 70%,transparent)}
+#cam{cursor:pointer;touch-action:manipulation}
+#sl{position:fixed;inset:0;background:#fff;color:#8a8f8c;display:none;align-items:flex-end;justify-content:center;padding:0 0 calc(40px + env(safe-area-inset-bottom,0px));z-index:30;font-size:14px}#sl.on{display:flex}
+h1{font-size:28px}.top{margin:6px 0 20px}.top p{margin:0}
+.card{border-radius:14px}.btn{border-radius:12px}#cam{border-radius:18px}
+.tile{display:flex;align-items:center;gap:14px;width:100%;text-align:left;border:1px solid var(--line);background:var(--card);border-radius:16px;padding:16px;cursor:pointer;color:var(--ink)}
+.tile b{display:block;font-weight:600}.tile small{display:block;opacity:.65;font-size:13px}
+.tile.main{background:var(--ac);color:var(--acink);border-color:transparent;padding:24px 20px;margin-bottom:10px}.tile.main b{font-size:21px}
+.vf{position:relative;width:48px;height:48px;flex:none}.vf i{position:absolute;width:15px;height:15px;border:3px solid currentColor}
+.vf i:nth-child(1){top:0;left:0;border-right:0;border-bottom:0;border-radius:6px 0 0 0}.vf i:nth-child(2){top:0;right:0;border-left:0;border-bottom:0;border-radius:0 6px 0 0}
+.vf i:nth-child(3){bottom:0;left:0;border-right:0;border-top:0;border-radius:0 0 0 6px}.vf i:nth-child(4){bottom:0;right:0;border-left:0;border-top:0;border-radius:0 0 6px 0}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:28px}.two .tile{flex-direction:column;align-items:flex-start;gap:12px}
+.tile svg,.act svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.sh{margin-bottom:2px}.sh h2{margin:0}.lnk{background:none;border:0;color:var(--mut);font-size:14px;cursor:pointer;padding:6px 0}
+.list{border-top:1px solid var(--line)}.list>p{padding:16px 0}
+.three{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0 4px}
+.act{display:flex;flex-direction:column;align-items:center;gap:6px;padding:12px 4px;border:1px solid var(--line);background:var(--card);border-radius:14px;font-size:13px;cursor:pointer;color:var(--ink)}
+.act.on{background:var(--ac);color:var(--acink);border-color:transparent}
+input[type=color].cp{width:100%;height:auto;aspect-ratio:1/1;padding:4px;border:1px solid var(--line);border-radius:4px;background:var(--card);cursor:pointer;margin-bottom:0;-webkit-appearance:none;appearance:none}
+input[type=color].cp::-webkit-color-swatch-wrapper{padding:0}
+input[type=color].cp::-webkit-color-swatch{border:0;border-radius:2px}
+input[type=color].cp::-moz-color-swatch{border:0;border-radius:2px}
+.cr{display:flex;gap:6px;margin-bottom:8px}.cr input{margin:0}
+.credit{text-align:center;font-size:12px;color:var(--mut);padding:22px 0 0}.credit b{color:var(--ink);font-weight:600}
+#ins{position:fixed;inset:0;z-index:40;display:none;align-items:flex-end;justify-content:center;background:rgba(0,0,0,.5);-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}#ins.on{display:flex}
+#ins .ib{background:var(--card);width:100%;max-width:480px;border-radius:24px 24px 0 0;padding:22px 18px calc(20px + env(safe-area-inset-bottom,0px));max-height:92vh;overflow:auto;animation:u .22s}
+@media(min-width:700px){#ins{align-items:center}#ins .ib{border-radius:24px;padding-bottom:22px}}
+@media(prefers-reduced-motion:reduce){#ins .ib{animation:none}}
+.ihd{display:flex;gap:12px;align-items:center;margin-bottom:12px}.ihd h2{margin:0;font-size:19px}.ihd small{color:var(--mut)}
+.appic{width:48px;height:48px;border-radius:12px;background:var(--ac);color:var(--acink);display:flex;align-items:center;justify-content:center;flex:none}.appic svg{width:28px;height:28px}
+#insS{list-style:none;margin:6px 0 14px;padding:0}#insS li{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}#insS li:last-child{border:0}
+#insS .n{width:24px;height:24px;border-radius:50%;background:var(--ink);color:var(--bg);font-size:13px;font-weight:600;display:flex;align-items:center;justify-content:center;flex:none}
+#insS .ti{width:44px;height:44px;border-radius:12px;border:1px solid var(--line);background:var(--bg);display:flex;align-items:center;justify-content:center;flex:none}
+#insS svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.seg{display:flex;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:3px;margin-bottom:12px}.seg button{flex:1;border:0;background:none;padding:9px;border-radius:9px;color:var(--mut);cursor:pointer}.seg button.on{background:var(--ac);color:var(--acink);font-weight:600}
+.qi{display:grid;grid-template-columns:72px 1fr;gap:10px 12px;align-items:center}.qi .th{width:72px;height:auto;border-radius:8px;background:#fff}.qi .tx{min-width:0}.qi .tx b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.qi .tx small{color:var(--mut)}.qi .acts{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.wb{display:flex;gap:10px;align-items:center;background:var(--card);border:1px solid var(--line);border-left:4px solid var(--ac);border-radius:14px;padding:12px 14px;margin-bottom:14px}.wb p{margin:0;color:var(--ink);flex:1}
+</style></head><body>
+<div id="off">You’re offline. Scanning, creating and history still work; opening links doesn’t.</div>
+<main>
+<section class="v on" id="v-home">
+ <div class="wb" id="wb" style="display:none"><p id="wbT"></p><button class="btn sm" onclick="wbGo()">Create a QR code</button><button class="btn g sm" aria-label="Dismiss" onclick="$('wb').style.display='none'">✕</button></div>
+ <header class="top"><h1>My QR Code</h1><p>Scan. Create. Connect.</p></header>
+ <button class="tile main" onclick="go('scan')"><span class="vf"><i></i><i></i><i></i><i></i></span><span><b>Scan a code</b><small>QR codes and barcodes</small></span></button>
+ <div class="two"><button class="tile" onclick="go('scan');pick()"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-8 9"/></svg><span><b>Scan from photo</b><small>Pick an image</small></span></button><button class="tile" onclick="go('create')"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><path d="M14 14h2v2h-2zM18 14h2M14 19h3M20 17v3"/></svg><span><b>Create QR</b><small>Links, Wi-Fi, contacts</small></span></button></div>
+ <button class="tile" style="margin:-14px 0 26px" onclick="go('mine')"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h3v3H8zM14 8h2M14 11h2M8 16h8"/></svg><span><b>My QR codes</b><small>Codes you saved on this device</small></span></button>
+ <div class="row sp sh"><h2>Recent scans</h2><button class="lnk" onclick="go('hist')">See all</button></div><div class="list" id="recent"></div>
+</section>
+<section class="v" id="v-scan">
+ <h1>Scanner</h1>
+ <div id="cam" onclick="camTap()"><video id="vid" playsinline muted></video><div class="fr"></div><div class="ln"></div><button class="tl" id="tl" onclick="event.stopPropagation();torch()" aria-label="Flashlight" style="display:none"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></svg></button><div class="msg" id="camMsg">Camera is off</div></div>
+ <button class="btn w" id="startBtn" onclick="startCam()">Start camera</button>
+ <div class="three"><button class="act" onclick="flip()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h13l-3-3M20 16H7l3 3"/></svg>Flip camera</button><button class="act" onclick="pick()"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-8 9"/></svg>From photo</button><button class="act" id="torchBtn" onclick="lightTap()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></svg><span id="lt">Light</span></button></div>
+ <input type="file" id="file" accept="image/*" hidden>
+ <p style="margin-top:12px">Reads QR codes and common barcodes. Images are processed on your device and never uploaded.</p>
+</section>
+<section class="v" id="v-create">
+ <h1>Create QR</h1>
+ <div class="card"><label>Type</label><select id="ctype" onchange="editingId=null;updSave();fields()"></select><div id="cf"></div></div>
+ <div class="card"><div class="pv"><img id="qrimg" alt="Generated QR code" style="display:none"></div><p id="qerr" style="text-align:center;margin:10px 0 0"></p>
+ <div class="row" style="margin-top:10px"><button class="btn" style="flex:1" onclick="dl()">Download PNG</button><button class="btn g" style="flex:1" onclick="dlSVG()">Download SVG</button></div>
+ <div class="row" style="margin-top:8px"><button class="btn g" style="flex:1" onclick="copyImg()">Copy image</button><button class="btn g" style="flex:1" onclick="shareQR()">Share</button></div>
+ <input type="text" id="qname" maxlength="60" placeholder="Name this QR code (optional)" style="margin:12px 0 8px"><button class="btn w" id="saveBtn" onclick="saveQR(1)">Save to My QR codes</button><button class="btn g w" id="newBtn" onclick="newQR()" style="display:none;margin-top:8px">Start a new code</button><button class="lnk" onclick="go('mine')" style="width:100%;text-align:center;margin-top:6px">View my saved QR codes</button></div>
+ <div class="card"><h2>Style</h2><label>Presets</label><div class="row" id="presets" style="margin-bottom:12px"></div>
+ <div class="row"><div style="flex:1"><label>Dots</label><select id="c_dot" onchange="make()"><option value="sq">Square</option><option value="rd">Rounded</option><option value="dt">Dots</option></select></div><div style="flex:1"><label>Corners</label><select id="c_eye" onchange="make()"><option value="sq">Square</option><option value="rd">Rounded</option><option value="ci">Circle</option></select></div></div>
+ <div class="row"><div style="flex:1"><label>Colour</label><input type="color" id="fg" value="#0f1713" oninput="make()" class="cp"></div><div style="flex:1"><label>Second colour</label><input type="color" id="fg2" value="#2b6cb0" oninput="make()" class="cp"></div><div style="flex:1"><label>Background</label><input type="color" id="bg" value="#ffffff" oninput="make()" class="cp"></div></div>
+ <div class="sw"><span>Use gradient</span><input type="checkbox" id="c_grad" onchange="make()"></div>
+ <div class="sw"><span>Transparent background</span><input type="checkbox" id="c_tr" onchange="make()"></div>
+ <div style="padding-top:10px"><label>Error correction</label><select id="c_ec" onchange="make()"><option value="L">Low (7%)</option><option value="M" selected>Medium (15%)</option><option value="Q">Quartile (25%)</option><option value="H">High (30%)</option></select>
+ <label>Size: <span id="szv">400</span> px (PNG)</label><input type="range" id="sz" min="200" max="1000" step="50" value="400" oninput="make()" style="width:100%;margin-bottom:10px">
+ <label>Label under code (optional)</label><input type="text" id="c_lab" maxlength="24" placeholder="e.g. Scan me" oninput="make()">
+ <label>Logo (optional, raises error correction to High)</label><input type="file" id="logo" accept="image/*" onchange="loadLogo(this)">
+ <label>Logo size: <span id="lsv">20</span>%</label><input type="range" id="c_ls" min="12" max="26" value="20" oninput="make()" style="width:100%"><button class="btn g sm" onclick="clearLogo()" style="margin-top:8px">Remove logo</button></div></div>
+</section>
+<section class="v" id="v-hist"><h1>History</h1><div class="seg"><button class="on" id="sgAll" onclick="histF(0)">All scans</button><button id="sgFav" onclick="histF(1)">Favourites</button></div><div class="row sp" style="margin-bottom:10px"><p style="margin:0" id="hc"></p><button class="btn g sm" onclick="clearAll()">Clear all</button></div><div class="list" id="hl"></div></section>
+<section class="v" id="v-mine"><h1>My QR codes</h1><p>Codes you save stay on this device, even after you close the app.</p><div id="ml"></div></section>
+<section class="v" id="v-set"><h1>Settings</h1>
+ <div class="card">
+  <div class="sw"><span>Sound on scan</span><input type="checkbox" id="s_snd" onchange="sv()"></div>
+  <div class="sw"><span>Vibrate on scan</span><input type="checkbox" id="s_vib" onchange="sv()"></div>
+  <div class="sw"><span>Turn flashlight on when scanning</span><input type="checkbox" id="s_tor" onchange="sv()"></div>
+  <div class="sw"><span>Save scans to history</span><input type="checkbox" id="s_save" onchange="sv()"></div>
+  <div class="sw"><span>Start camera when Scanner opens</span><input type="checkbox" id="s_auto" onchange="sv()"></div>
+  <div class="sw"><span>Auto-save QR codes I download</span><input type="checkbox" id="s_as" onchange="sv()"></div>
+  <div style="padding-top:10px"><label>Default camera</label><select id="s_cam" onchange="sv()"><option value="environment">Rear</option><option value="user">Front</option></select>
+  <label>Theme</label><select id="s_theme" onchange="sv()"><option value="auto">Match device</option><option value="light">Light</option><option value="dark">Dark</option></select></div>
+  <button class="btn g w" onclick="clearAll()">Clear history</button></div>
+ <div class="card"><h2>Install</h2><p id="insStat"></p><button class="btn w" onclick="openGuide(1)">How to add to home screen</button></div>
+ <div class="card"><h2>Privacy</h2><p>No account. Camera is requested only when you start scanning. Decoding happens on your device. History, favourites and settings are stored only in this browser. Links are never opened automatically.</p>
+ <h2>About</h2><p>My QR Code — Scan. Create. Connect.</p></div>
+</section>
+<footer class="credit">Created by <b>Bigridz Studio</b></footer>
+</main>
+<nav><div id="nav"></div></nav>
+<div id="sheet" onclick="if(event.target===this)closeSheet()"><div class="in" id="sin"></div></div><div id="ins" role="dialog" aria-modal="true" aria-labelledby="insT" onclick="if(event.target===this)insClose()"><div class="ib"><div class="ihd"><span class="appic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M4 12h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><div><h2 id="insT"></h2><small id="insD"></small></div></div><p id="insN"></p><ol id="insS"></ol><div class="row" id="insA"></div><p style="font-size:13px;margin:12px 0 0">You can reopen this any time from Settings.</p></div></div>
+<div id="sl" onclick="this.classList.remove('on')">Tap anywhere to turn the light off</div><div id="toast"></div>
+<canvas id="work" hidden></canvas>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let S={last:0,ins:{d:0,i:0,e:0},hist:[],set:{as:1,snd:1,vib:1,tor:0,save:1,auto:0,cam:'environment',theme:'auto'}};
+try{const r=JSON.parse(localStorage.getItem('ridzqr')||'null');if(r){S.hist=r.hist||[];Object.assign(S.set,r.set);S.ins=Object.assign(S.ins,r.ins||{});S.last=r.last||0}}catch{}
+function persist(){try{localStorage.setItem('ridzqr',JSON.stringify(S))}catch{if(!persist.w){persist.w=1;toast('Storage is blocked, so history won’t be kept')}}}
+function toast(m){const t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove('on'),2000)}
+/* nav */
+const TABS=[['home','Home'],['scan','Scan'],['create','Create'],['hist','History'],['set','Settings']];
+const IC={home:'<path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',scan:'<path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M4 12h16"/>',create:'<rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><path d="M14 14h2v2h-2zM18 14h2M14 19h3M20 17v3"/>',hist:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',mine:'<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h3v3H8zM14 8h2M14 11h2M8 16h8"/>',set:'<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>'};
+$('nav').innerHTML=TABS.map(t=>`<button data-t="${t[0]}" onclick="go('${t[0]}')" aria-label="${t[1]}"><svg viewBox="0 0 24 24" aria-hidden="true">${IC[t[0]]}</svg>${t[1]}</button>`).join('');
+let cur='home';
+function go(t){if(cur==='scan'&&t!=='scan')stopCam();cur=t;bump();document.querySelectorAll('.v').forEach(v=>v.classList.toggle('on',v.id==='v-'+t));document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));render();scrollTo(0,0);try{history.replaceState(null,'','#'+t)}catch{}if(t==='scan'&&S.set.auto)startCam();if(t==='create')make()}
+/* settings */
+function applySet(){const s=S.set;$('s_snd').checked=!!s.snd;$('s_vib').checked=!!s.vib;$('s_tor').checked=!!s.tor;$('s_save').checked=!!s.save;$('s_auto').checked=!!s.auto;$('s_as').checked=!!s.as;$('s_cam').value=s.cam;$('s_theme').value=s.theme;if(s.theme==='auto')document.documentElement.removeAttribute('data-theme');else document.documentElement.dataset.theme=s.theme}
+function sv(){const s=S.set;s.snd=+$('s_snd').checked;s.vib=+$('s_vib').checked;s.tor=+$('s_tor').checked;s.save=+$('s_save').checked;s.auto=+$('s_auto').checked;s.as=+$('s_as').checked;s.cam=$('s_cam').value;facing=s.cam;s.theme=$('s_theme').value;persist();applySet()}
+/* classify */
+function kind(t){t=t.trim();if(/^data:image\//i.test(t))return'image';if(/^(https?:\/\/)?(wa\.me|api\.whatsapp\.com|chat\.whatsapp\.com)/i.test(t))return'whatsapp';if(/^geo:|^https?:\/\/(www\.)?(maps\.google|google\.[a-z.]+\/maps|maps\.apple|goo\.gl\/maps|maps\.app\.goo\.gl)/i.test(t))return'location';if(/^https?:\/\//i.test(t))return'website';if(/^tel:/i.test(t))return'phone';if(/^mailto:/i.test(t))return'email';if(/^smsto?:/i.test(t))return'sms';if(/^WIFI:/i.test(t))return'wifi';if(/^BEGIN:VCARD/i.test(t))return'contact';if(/^[0-9]{6,14}$/.test(t))return'product barcode';return'text'}
+function risks(u){const r=[];try{const x=new URL(u);if(x.protocol==='http:')r.push('Not encrypted (http).');if(/^\d+\.\d+\.\d+\.\d+$/.test(x.hostname))r.push('Points to a raw IP address.');if(x.hostname.includes('xn--'))r.push('Look-alike (punycode) domain.');if(/^(bit\.ly|t\.co|tinyurl\.com|goo\.gl|is\.gd|cutt\.ly|rb\.gy|ow\.ly)$/.test(x.hostname))r.push('Shortened link hides its real destination.');if(x.username)r.push('Contains embedded login details.')}catch{r.push('Not a valid web address.')}return r}
+function wifi(t){const g=k=>{const m=t.match(new RegExp('(?:^|;|:)'+k+':((?:\\\\.|[^;])*)'));return m?m[1].replace(/\\(.)/g,'$1'):''};return{ssid:g('S'),pw:g('P'),type:g('T')||'nopass'}}
+function vcard(t){const g=k=>{const m=t.match(new RegExp('^'+k+'[^:]*:(.*)$','mi'));return m?m[1].trim():''};return{name:g('FN')||g('N').replace(/;/g,' ').trim(),tel:g('TEL'),mail:g('EMAIL'),org:g('ORG')}}
+/* feedback */
+function fb(){if(S.set.vib&&navigator.vibrate)navigator.vibrate(60);if(S.set.snd){try{const a=new(window.AudioContext||window.webkitAudioContext)(),o=a.createOscillator(),g=a.createGain();o.frequency.value=880;g.gain.value=.15;o.connect(g);g.connect(a.destination);o.start();o.stop(a.currentTime+.1)}catch{}}}
+/* camera + decode */
+let stream=null,facing=S.set.cam,raf=0,busy=false,torchOn=false,last=0;
+let bd=null;try{if('BarcodeDetector' in window)bd=new BarcodeDetector()}catch{}
+const wk=$('work'),wx=wk.getContext('2d',{willReadFrequently:true});
+async function decode(src,w,h){
+ if(bd){try{const r=await bd.detect(src);if(r.length&&r[0].rawValue)return{text:r[0].rawValue,fmt:r[0].format}}catch{}}
+ const sc=Math.min(1,1000/Math.max(w,h));const W=Math.round(w*sc),H=Math.round(h*sc);wk.width=W;wk.height=H;wx.drawImage(src,0,0,W,H);const id=wx.getImageData(0,0,W,H);
+ if(window.jsQR){const q=jsQR(id.data,W,H,{inversionAttempts:'attemptBoth'});if(q&&q.data)return{text:q.data,fmt:'qr_code'}}
+ decode.n=(decode.n||0)+1;if(src.tagName==='VIDEO'&&decode.n%3)return null;
+ return zx(id,W,H)}
+let zr=null;
+function zx(d,W,H){if(!window.ZXing)return null;try{if(!zr){zr=new ZXing.MultiFormatReader();const h=new Map();h.set(ZXing.DecodeHintType.TRY_HARDER,true);zr.setHints(h)}const l=new Uint8ClampedArray(W*H);for(let i=0,j=0;i<l.length;i++,j+=4)l[i]=(d.data[j]*299+d.data[j+1]*587+d.data[j+2]*114)/1000;const r=zr.decode(new ZXing.BinaryBitmap(new ZXing.HybridBinarizer(new ZXing.RGBLuminanceSource(l,W,H))));return{text:r.getText(),fmt:ZXing.BarcodeFormat[r.getBarcodeFormat()]}}catch{return null}}
+async function startCam(){
+ stopCam();const m=$('camMsg');
+ if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){m.style.display='flex';m.textContent='This browser can’t use the camera here. Use “From photo” instead.';return}
+ try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:facing},width:{ideal:1280},height:{ideal:720}},audio:false});}
+ catch(e){m.style.display='flex';m.textContent=(e.name==='NotAllowedError'?'Camera permission was denied. Allow it in your browser settings, or scan from a photo.':'Couldn’t start the camera ('+e.name+'). Try “From photo”.');return}
+ const v=$('vid');v.srcObject=stream;await v.play().catch(()=>{});m.style.display='none';$('startBtn').textContent='Restart camera';
+ const tr=stream.getVideoTracks()[0],cap=tr.getCapabilities?tr.getCapabilities():{};
+ canTorch=!!cap.torch;$('tl').style.display=cap.torch?'flex':'none';torchOn=false;tlui();if(cap.torch&&S.set.tor){torch()}
+ busy=false;loop()}
+function stopCam(){cancelAnimationFrame(raf);if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}const v=$('vid');v.srcObject=null;$('camMsg').style.display='flex';$('camMsg').textContent='Camera is off';$('tl').style.display='none';canTorch=false;torchOn=false}
+let canTorch=false;
+function tlui(){$('tl').classList.toggle('on',torchOn);$('lt').textContent=torchOn?'Light on':'Light';$('torchBtn').classList.toggle('on',torchOn)}
+async function lightTap(){if(!stream)await startCam();if(canTorch)return torch();$('sl').classList.add('on')}
+function camTap(){if(!stream)return startCam();if(canTorch)torch();else toast('This browser doesn’t allow the flashlight')}
+async function torch(){if(!stream)return;torchOn=!torchOn;try{await stream.getVideoTracks()[0].applyConstraints({advanced:[{torch:torchOn}]});tlui();if(navigator.vibrate)navigator.vibrate(15)}catch{torchOn=false;tlui();toast('Flashlight isn’t available')}}
+function flip(){facing=facing==='environment'?'user':'environment';toast(facing==='user'?'Front camera':'Rear camera');if(stream)startCam()}
+function loop(){raf=requestAnimationFrame(async t=>{if(!stream)return;const v=$('vid');if(!busy&&t-last>140&&v.videoWidth){busy=true;last=t;const r=await decode(v,v.videoWidth,v.videoHeight);busy=false;if(r){stopCam();found(r);return}}loop()})}
+function pick(){$('file').click()}
+$('file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{const b=await createImageBitmap(f);const r=await decode(b,b.width,b.height);if(r)found(r);else toast('No readable code found in that image')}catch{toast('That image couldn’t be read')}};
+/* results */
+let sheetId=null;
+function found(r){fb();bump();let it={id:Date.now()+''+Math.random().toString(36).slice(2,5),text:r.text,kind:kind(r.text),fmt:(r.fmt||'').replace(/_/g,' '),ts:Date.now(),fav:0};if(S.set.save){const d=S.hist.find(x=>x.text===r.text);if(d){d.ts=Date.now();it=d;S.hist=S.hist.filter(x=>x!==d)}S.hist.unshift(it);S.hist=S.hist.slice(0,500);persist()}else it.temp=1;showResult(it)}
+function showResult(it){
+ sheetId=it.id;const t=it.text,k=it.kind;let h=`<div class="row sp"><h2 style="margin:0">${esc(k[0].toUpperCase()+k.slice(1))}</h2><span class="tag">${esc(it.fmt||'code')}</span></div>`,a='';
+ const B=(l,js,p)=>`<button class="btn ${p?'':'g'}" onclick="${js}">${l}</button>`;
+ if(k==='website'||k==='whatsapp'||k==='location'){const rk=k==='website'?risks(t):risks(t.startsWith('geo:')?'https://x':t);if(rk.length&&k==='website')h+=`<div class="warn"><b>Check this link before opening</b><br>${rk.map(esc).join('<br>')}</div>`;else h+=`<p style="margin-top:8px">Review the address below. It won’t open until you choose to.</p>`;h+=`<div class="txt">${esc(t)}</div>`;a+=B(k==='whatsapp'?'Open WhatsApp':k==='location'?'Open location':'Open link',"openLink()",1)}
+ else if(k==='image'){h+=`<img src="${esc(t)}" alt="Scanned image" style="display:block;max-width:100%;border-radius:12px;margin:10px 0">`}
+ else if(k==='phone'){h+=`<div class="txt">${esc(t.slice(4))}</div>`;a+=B('Call',"location.href=cur_t",1)}
+ else if(k==='email'){h+=`<div class="txt">${esc(t.slice(7))}</div>`;a+=B('Send email',"location.href=cur_t",1)}
+ else if(k==='sms'){h+=`<div class="txt">${esc(t)}</div>`;a+=B('Send message',"location.href=cur_t",1)}
+ else if(k==='wifi'){const w=wifi(t);h+=`<div class="txt">Network: ${esc(w.ssid)}\nSecurity: ${esc(w.type)}\nPassword: ${w.pw?esc(w.pw):'none'}</div><p>Browsers can’t join Wi-Fi directly. Copy the password and join from your device’s Wi-Fi settings.</p>`;a+=B('Copy password',"cp(wifi(cur_t).pw)",1)}
+ else if(k==='contact'){const c=vcard(t);h+=`<div class="txt">${esc([c.name,c.org,c.tel,c.mail].filter(Boolean).join('\n'))}</div>`;a+=B('Save contact',"saveVcf()",1)}
+ else h+=`<div class="txt">${esc(t)}</div>`;
+ window.cur_t=t;window.cur_it=it;
+ a+=B('Copy',"cp(cur_t)",k==='text'||k==='product barcode')+B('Share',"shareText()")+(it.temp?B('Save to favourites',"saveTemp()"):B(it.fav?'★ Saved':'☆ Save',"fav('"+it.id+"',1)"));
+ h+=`<div class="row" style="margin-top:6px">${a}</div><div class="row" style="margin-top:14px"><button class="btn g w" onclick="closeSheet()">Done</button></div>`;
+ $('sin').innerHTML=h;$('sheet').classList.add('on')}
+function saveTemp(){const i=cur_it;i.temp=0;i.fav=1;S.hist.unshift(i);persist();showResult(i)}
+function closeSheet(){$('sheet').classList.remove('on');render();if(cur==='scan'&&!stream)startCam()}
+function openLink(){const t=cur_t;if(!navigator.onLine){toast('You’re offline. Copy the link and open it later.');return}let u=t;if(!/^[a-z]+:/i.test(u))u='https://'+u;window.open(u,'_blank','noopener,noreferrer')||toast('Link blocked. Copy it instead.')}
+async function cp(t){try{await navigator.clipboard.writeText(t);toast('Copied')}catch{const a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();try{document.execCommand('copy');toast('Copied')}catch{toast('Couldn’t copy')}a.remove()}}
+async function shareText(){try{if(navigator.share)await navigator.share({text:cur_t});else cp(cur_t)}catch{}}
+function saveVcf(){const b=new Blob([cur_t],{type:'text/vcard'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='contact.vcf';a.click();setTimeout(()=>cp(cur_t),300);toast('If nothing downloads, the contact text was copied')}
+/* history */
+function fav(id,reopen){const it=S.hist.find(x=>x.id===id);if(!it)return;it.fav=it.fav?0:1;persist();if(reopen)showResult(it);else render()}
+function del(id){S.hist=S.hist.filter(x=>x.id!==id);persist();render()}
+function clearAll(){if(!S.hist.length)return toast('Nothing to clear');{$('sin').innerHTML=`<h2>Clear all history?</h2><p>This removes every scan, including favourites. It can’t be undone.</p><div class="row"><button class="btn" style="flex:1;background:var(--bad);color:#fff" onclick="S.hist=[];persist();closeSheet()">Clear all</button><button class="btn g" style="flex:1" onclick="closeSheet()">Cancel</button></div>`;$('sheet').classList.add('on')}}
+function open_(id){const it=S.hist.find(x=>x.id===id);if(it)showResult(it)}
+function list(arr,empty){if(!arr.length)return`<p style="margin:0">${empty}</p>`;return arr.map(i=>`<div class="it"><div class="t" onclick="open_('${i.id}')"><b>${esc(i.text.replace(/^https?:\/\//,''))}</b><small>${new Date(i.ts).toLocaleString([], {dateStyle:'medium',timeStyle:'short'})} · ${esc(i.kind)}</small></div><button class="btn g sm" aria-label="Favourite" onclick="fav('${i.id}')">${i.fav?'★':'☆'}</button><button class="btn g sm" aria-label="Delete" onclick="del('${i.id}')">✕</button></div>`).join('')}
+function render(){refreshIns();$('recent').innerHTML=list(S.hist.slice(0,3),'Nothing scanned yet. Tap “Scan a code” to start.');$('hl').innerHTML=list(histFav?S.hist.filter(x=>x.fav):S.hist,histFav?'Star a scan to keep it here.':'No scans yet.');$('hc').textContent=S.hist.length+' saved scan'+(S.hist.length===1?'':'s');renderMine()}
+/* generator */
+const F={website:[['u','Website URL','url','https://example.com']],text:[['t','Text','area','']],phone:[['p','Phone number','tel','+234…']],email:[['e','Email address','email',''],['s','Subject (optional)','text',''],['b','Message (optional)','text','']],whatsapp:[['n','WhatsApp number with country code','tel','2348012345678'],['m','Message (optional)','text','']],wifi:[['ssid','Network name','text',''],['pw','Password','text',''],['sec','Security','sel','WPA|WEP|nopass']],contact:[['fn','Full name','text',''],['tel','Phone','tel',''],['mail','Email','email',''],['org','Organisation','text','']],location:[['lat','Latitude','text','8.4799'],['lng','Longitude','text','4.5418']],payment:[['u','Payment link','url','https://']],image:[['u','Image link (optional if you upload)','url','https://example.com/photo.jpg']],custom:[['ttl','Title (optional)','text','e.g. Event pass']],customer:[['cn','Customer name','text',''],['cid','Customer ID or reference','text',''],['tel','Phone','tel',''],['mail','Email','email',''],['adr','Address','text',''],['note','Note','text','']]};
+const LB={website:'Website',text:'Text',phone:'Phone number',email:'Email',whatsapp:'WhatsApp',wifi:'Wi-Fi',contact:'Contact (vCard)',location:'Location',payment:'Payment link',image:'Image',customer:'Customer',custom:'Custom (build your own)'};
+$('ctype').innerHTML=Object.keys(F).map(k=>`<option value="${k}">${LB[k]}</option>`).join('');
+let imgData=null;
+function extra(k){if(k==='image')return'<label style="margin-top:4px">Or upload from your phone</label><input type="file" id="f_file" accept="image/*" onchange="loadImg(this)"><p id="imgInfo" style="font-size:13px"></p>';
+ if(k==='custom')return'<label>Format</label><select id="f_fmt" onchange="make()"><option value="lines">Lines (Label: value)</option><option value="json">JSON</option><option value="query">Web query (a=1&amp;b=2)</option></select><label>Your fields</label><div id="crows"></div><button class="btn g sm" onclick="addRow()">+ Add field</button>';return''}
+function addRow(){const d=document.createElement('div');d.className='cr';d.innerHTML='<input type="text" class="crl" placeholder="Label" oninput="make()" style="flex:1"><input type="text" class="crv" placeholder="Value" oninput="make()" style="flex:2"><button class="btn g sm" aria-label="Remove field" onclick="this.parentNode.remove();make()">\u2715</button>';$('crows').appendChild(d)}
+async function loadImg(i){const f=i.files[0],inf=$('imgInfo');imgData=null;if(!f){inf.textContent='';return make()}
+ try{const b=await createImageBitmap(f);let out=null;
+  for(const d of [140,110,90,72,56,44]){const sc=Math.min(1,d/Math.max(b.width,b.height)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(b.width*sc));c.height=Math.max(1,Math.round(b.height*sc));const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(b,0,0,c.width,c.height);
+   for(const q of [.55,.4,.28]){const u=c.toDataURL('image/jpeg',q);if(u.length<=2200){out=u;break}}if(out)break}
+  if(out){imgData=out;inf.textContent='Shrunk to a small thumbnail so it fits inside the QR. My QR Code shows it when scanned; other scanners may only show text. For a full-size photo, use an image link.'}else inf.textContent='That image is too detailed to fit in a QR code. Use an image link instead.'}
+ catch{inf.textContent='That image couldn\u2019t be read.'}
+ make()}
+function fields(){const k=$('ctype').value;$('cf').innerHTML=F[k].map(([id,l,t,p])=>`<label for="f_${id}">${l}</label>`+(t==='area'?`<textarea id="f_${id}" rows="4" oninput="make()"></textarea>`:t==='sel'?`<select id="f_${id}" onchange="make()">${p.split('|').map(o=>`<option>${o}</option>`).join('')}</select>`:`<input type="${t==='text'?'text':t}" id="f_${id}" placeholder="${p}" oninput="make()">`)).join('')+(k==='image'?'<img id="ip" alt="Image preview" referrerpolicy="no-referrer" style="display:none;max-width:100%;max-height:200px;border-radius:10px;margin-bottom:6px" onerror="this.style.display=\'none\'" onload="this.style.display=\'block\'">':'')+extra(k);imgData=null;if(k==='custom'){addRow();addRow()}make()}
+const fv=id=>($('f_'+id)?$('f_'+id).value.trim():'');
+function payload(){const k=$('ctype').value,e=s=>s.replace(/([\\;,:"])/g,'\\$1');
+ switch(k){case'website':case'payment':{let u=fv('u');if(!u)return'';return/^[a-z]+:/i.test(u)?u:'https://'+u}
+ case'text':return fv('t');case'phone':return fv('p')?'tel:'+fv('p').replace(/\s/g,''):'';
+ case'email':{if(!fv('e'))return'';const q=[];if(fv('s'))q.push('subject='+encodeURIComponent(fv('s')));if(fv('b'))q.push('body='+encodeURIComponent(fv('b')));return'mailto:'+fv('e')+(q.length?'?'+q.join('&'):'')}
+ case'whatsapp':{const n=fv('n').replace(/\D/g,'');return n?'https://wa.me/'+n+(fv('m')?'?text='+encodeURIComponent(fv('m')):''):''}
+ case'wifi':return fv('ssid')?`WIFI:T:${fv('sec')};S:${e(fv('ssid'))};P:${e(fv('pw'))};;`:'';
+ case'contact':return fv('fn')?`BEGIN:VCARD\nVERSION:3.0\nFN:${fv('fn')}\nN:;${fv('fn')};;;\n${fv('org')?'ORG:'+fv('org')+'\n':''}${fv('tel')?'TEL:'+fv('tel')+'\n':''}${fv('mail')?'EMAIL:'+fv('mail')+'\n':''}END:VCARD`:'';
+ case'image':{if(imgData)return imgData;const u=fv('u');if(!u)return'';return/^[a-z]+:/i.test(u)?u:'https://'+u}
+ case'custom':{const L=[...document.querySelectorAll('.crl')].map(x=>x.value.trim()),V=[...document.querySelectorAll('.crv')].map(x=>x.value.trim());const rows=L.map((l,i)=>[l,V[i]]).filter(r=>r[0]||r[1]);if(!rows.length)return'';const f=$('f_fmt').value,t=fv('ttl');
+  if(f==='json'){const o={};if(t)o.title=t;rows.forEach(r=>{o[r[0]||'field']=r[1]});return JSON.stringify(o)}
+  if(f==='query')return rows.map(r=>encodeURIComponent(r[0]||'field')+'='+encodeURIComponent(r[1])).join('&');
+  return(t?t+'\n':'')+rows.map(r=>r[0]?r[0]+': '+r[1]:r[1]).join('\n')}
+ case'customer':{const nm=fv('cn')||fv('cid');if(!nm)return'';const e2=x=>x.replace(/([,;])/g,'\\$1');return `BEGIN:VCARD\nVERSION:3.0\nFN:${nm}\nN:;${nm};;;\n${fv('tel')?'TEL:'+fv('tel')+'\n':''}${fv('mail')?'EMAIL:'+fv('mail')+'\n':''}${fv('adr')?'ADR;TYPE=HOME:;;'+e2(fv('adr'))+';;;;\n':''}NOTE:${e2('Customer ID: '+(fv('cid')||'-')+(fv('note')?' | '+fv('note'):''))}\nEND:VCARD`}
+ case'location':return fv('lat')&&fv('lng')?`geo:${fv('lat')},${fv('lng')}`:''}return''}
+let logoData=null;
+function lum(h){const v=[1,3,5].map(i=>{const c=parseInt(h.substr(i,2),16)/255;return c<=.03928?c/12.92:Math.pow((c+.055)/1.055,2.4)});return .2126*v[0]+.7152*v[1]+.0722*v[2]}
+function ratio(a,b){const x=lum(a),y=lum(b);return(Math.max(x,y)+.05)/(Math.min(x,y)+.05)}
+function loadLogo(i){const f=i.files[0];if(!f){logoData=null;return make()}const r=new FileReader();r.onload=()=>{logoData=r.result;make()};r.readAsDataURL(f)}
+function clearLogo(){logoData=null;$('logo').value='';make()}
+const PR=[['Classic','#0f1713','#0f1713','#ffffff',0],['Navy','#12263f','#2b6cb0','#ffffff',1],['Forest','#0f5132','#2f9e6b','#ffffff',1],['Sunset','#c2255c','#e8590c','#ffffff',1],['Violet','#4c2a85','#8a4fff','#ffffff',1],['Gold','#3d2b00','#a87400','#fffaf0',1]];
+function preset(i){const p=PR[i];$('fg').value=p[1];$('fg2').value=p[2];$('bg').value=p[3];$('c_grad').checked=!!p[4];$('c_tr').checked=false;make()}
+$('presets').innerHTML=PR.map((p,i)=>`<button class="chip" title="${p[0]}" aria-label="${p[0]} style" onclick="preset(${i})" style="background:linear-gradient(135deg,${p[1]},${p[2]})"></button>`).join('');
+function opts(){return{fg:$('fg').value,fg2:$('fg2').value,grad:$('c_grad').checked,bg:$('bg').value,transp:$('c_tr').checked,dot:$('c_dot').value,eye:$('c_eye').value,ec:$('c_ec').value,logo:logoData,logoSize:+$('c_ls').value,label:$('c_lab').value.trim().slice(0,24)}}
+function buildSVG(tx,o,px){
+ const q=qrcode(0,o.logo?'H':o.ec);q.addData(tx);q.make();
+ const n=q.getModuleCount(),m=4,T=n+2*m,lab=o.label?4.5:0,H=T+lab,F=o.grad?'url(#g)':o.fg;
+ const ls=o.logo?n*o.logoSize/100:0,a=(n-ls)/2,b=a+ls;
+ let s=`<svg xmlns="http://www.w3.org/2000/svg" width="${px}" height="${Math.round(px*H/T)}" viewBox="0 0 ${T} ${H}" shape-rendering="${o.dot==='sq'&&o.eye==='sq'?'crispEdges':'geometricPrecision'}">`;
+ s+=`<defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="${T}" y2="${T}"><stop offset="0" stop-color="${o.fg}"/><stop offset="1" stop-color="${o.fg2}"/></linearGradient></defs>`;
+ if(!o.transp)s+=`<rect width="${T}" height="${H}" fill="${o.bg}"/>`;
+ let d='';
+ for(let r=0;r<n;r++)for(let c=0;c<n;c++){
+  if(!q.isDark(r,c))continue;
+  if((r<7&&c<7)||(r<7&&c>=n-7)||(r>=n-7&&c<7))continue;
+  if(ls&&c+1>a&&c<b&&r+1>a&&r<b)continue;
+  const x=c+m,y=r+m;
+  d+=o.dot==='sq'?`M${x} ${y}h1v1h-1z`:o.dot==='dt'?`M${x+.08} ${y+.5}a.42 .42 0 1 0 .84 0a.42 .42 0 1 0 -.84 0`:`M${x+.3} ${y}h.4a.3 .3 0 0 1 .3 .3v.4a.3 .3 0 0 1 -.3 .3h-.4a.3 .3 0 0 1 -.3 -.3v-.4a.3 .3 0 0 1 .3 -.3z`}
+ s+=`<path d="${d}" fill="${F}"/>`;
+ const ro=o.eye==='sq'?0:o.eye==='rd'?1.6:3,rc=o.eye==='sq'?0:o.eye==='rd'?.8:1.5;
+ for(const [ex,ey] of [[0,0],[n-7,0],[0,n-7]]){const x=ex+m,y=ey+m;s+=`<rect x="${x+.5}" y="${y+.5}" width="6" height="6" rx="${ro}" fill="none" stroke="${F}" stroke-width="1"/><rect x="${x+2}" y="${y+2}" width="3" height="3" rx="${rc}" fill="${F}"/>`}
+ if(o.logo){const x=m+a,y=m+a;s+=`<rect x="${x}" y="${y}" width="${ls}" height="${ls}" rx="${ls*.18}" fill="${o.transp?'#fff':o.bg}"/><image href="${o.logo}" x="${x+ls*.1}" y="${y+ls*.1}" width="${ls*.8}" height="${ls*.8}" preserveAspectRatio="xMidYMid meet"/>`}
+ if(o.label){const fs=Math.min(2.8,(T-4)/(o.label.length*.62));s+=`<text x="${T/2}" y="${T+2.9}" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-weight="700" font-size="${fs}" fill="${F}">${esc(o.label)}</text>`}
+ return s+'</svg>'}
+function make(){
+ const tx=payload(),im=$('qrimg'),er=$('qerr'),o=opts();const ip=$('ip');if(ip&&ip.dataset.s!==tx){ip.dataset.s=tx;ip.removeAttribute('src');if(tx)ip.src=tx}$('szv').textContent=$('sz').value;$('lsv').textContent=o.logoSize;
+ if(!tx){im.style.display='none';er.textContent='Fill in the details to see your QR code.';return}
+ try{im.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(buildSVG(tx,o,600));im.style.display='block'}
+ catch{im.style.display='none';er.textContent='That’s too much content for one QR code. Shorten it or lower the error correction.';return}
+ const cs=[ratio(o.fg,o.bg)].concat(o.grad?[ratio(o.fg2,o.bg)]:[]);
+ er.textContent=o.transp?'Transparent codes only scan on a light background.':Math.min(...cs)<3?'Low contrast: this code may not scan. Use darker colours on a lighter background.':(lum(o.fg)>lum(o.bg)?'Light-on-dark codes fail in some readers. Test before printing.':'')}
+function blobQR(){return new Promise((res,rej)=>{const im=new Image();im.onload=()=>{const c=document.createElement('canvas');c.width=im.width;c.height=im.height;c.getContext('2d').drawImage(im,0,0,im.width,im.height);c.toBlob(b=>b?res(b):rej(),'image/png')};im.onerror=rej;im.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(buildSVG(payload(),opts(),+$('sz').value))})}
+function dlSVG(){if(!payload())return toast('Fill in the details first');autoSave();const b=new Blob([buildSVG(payload(),opts(),+$('sz').value)],{type:'image/svg+xml'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='my-qr-code.svg';a.click();toast('Downloading… if it doesn’t start, use Copy or Share')}
+async function copyImg(){if(!payload())return toast('Fill in the details first');try{const b=await blobQR();await navigator.clipboard.write([new ClipboardItem({'image/png':b})]);toast('Image copied')}catch{toast('Your browser can’t copy images. Use Share.')}}
+async function dl(){if(!payload())return toast('Fill in the details first');autoSave();const b=await blobQR(),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='my-qr-code.png';a.click();toast('Downloading… if it doesn’t start, use Share')}
+async function shareQR(){if(!payload())return toast('Fill in the details first');const b=await blobQR(),f=new File([b],'my-qr-code.png',{type:'image/png'});try{if(navigator.canShare&&navigator.canShare({files:[f]}))await navigator.share({files:[f],title:'My QR Code'});else if(navigator.share)await navigator.share({text:payload()});else{await cp(payload())}}catch{}}
+/* my qr codes (IndexedDB) */
+const DB={db:null,open(){return new Promise((res,rej)=>{if(this.db)return res(this.db);if(!window.indexedDB)return rej(new Error('no idb'));const r=indexedDB.open('ridzqr',1);r.onupgradeneeded=()=>{r.result.createObjectStore('qr',{keyPath:'id'})};r.onsuccess=()=>{this.db=r.result;res(r.result)};r.onerror=()=>rej(r.error)})},
+ async tx(m,f){const d=await this.open();return new Promise((res,rej)=>{const t=d.transaction('qr',m),rq=f(t.objectStore('qr'));t.oncomplete=()=>res(rq&&rq.result);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error)})},
+ all(){return this.tx('readonly',s=>s.getAll())},put(o){return this.tx('readwrite',s=>s.put(o))},del(id){return this.tx('readwrite',s=>s.delete(id))}};
+let editingId=null,mineCache=[],histFav=0;
+function histF(n){histFav=n;$('sgAll').classList.toggle('on',!n);$('sgFav').classList.toggle('on',!!n);render()}
+function snap(){const f={};document.querySelectorAll('#cf [id^="f_"]').forEach(e=>{if(e.type!=='file'&&e.id!=='f_fmt')f[e.id.slice(2)]=e.value});
+ const rows=[...document.querySelectorAll('#crows .cr')].map(d=>[d.querySelector('.crl').value,d.querySelector('.crv').value]);
+ return{type:$('ctype').value,f,rows,fmt:$('f_fmt')?$('f_fmt').value:'',img:imgData,o:opts(),px:+$('sz').value,payload:payload()}}
+function autoName(s){const t=s.type==='customer'?(s.f.cn||s.f.cid||''):s.type==='custom'?(s.f.ttl||''):s.type==='image'?'':(s.payload||'').replace(/^https?:\/\//,'').replace(/\s+/g,' ').slice(0,26);return(LB[s.type]||'QR')+(t?' \u00b7 '+t:'')}
+function updSave(){const sb=$('saveBtn');if(!sb)return;sb.textContent=editingId?'Update saved code':'Save to My QR codes';$('newBtn').style.display=editingId?'':'none'}
+function newQR(){editingId=null;$('qname').value='';fields();updSave()}
+async function saveQR(manual){const tx=payload();if(!tx)return manual?toast('Fill in the details first'):0;
+ try{const all=await DB.all(),s=snap();let r=editingId?all.find(x=>x.id===editingId):null;
+  if(!r&&!manual&&all.some(x=>x.payload===tx&&x.type===s.type))return;
+  const nm=$('qname').value.trim();
+  if(r)Object.assign(r,s,{name:nm||r.name,updated:Date.now()});
+  else{r=Object.assign(s,{id:'q'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),name:nm||autoName(s),created:Date.now(),updated:Date.now()});editingId=r.id}
+  await DB.put(r);$('qname').value=r.name;updSave();toast('Saved to My QR codes')}
+ catch{toast('Saving isn\u2019t available in this browser mode')}}
+function autoSave(){if(S.set.as)saveQR(0)}
+function thumb(r){try{return'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(buildSVG(r.payload,r.o,140))}catch{return''}}
+async function renderMine(){const el=$('ml');if(!el)return;
+ try{const a=(await DB.all()).sort((x,y)=>y.updated-x.updated);mineCache=a;
+  el.innerHTML=a.length?a.map(r=>`<div class="card qi"><img class="th" alt="" src="${thumb(r)}"><div class="tx"><b>${esc(r.name)}</b><small>${esc(LB[r.type]||r.type)} \u00b7 ${new Date(r.created).toLocaleDateString([],{dateStyle:'medium'})}</small></div><div class="acts"><button class="btn g sm" onclick="editQR('${r.id}')">Edit</button><button class="btn g sm" onclick="renameQR('${r.id}')">Rename</button><button class="btn g sm" onclick="copyQR('${r.id}')">Copy</button><button class="btn g sm" onclick="dlQR('${r.id}','png')">PNG</button><button class="btn g sm" onclick="dlQR('${r.id}','svg')">SVG</button><button class="btn g sm" onclick="delQR('${r.id}')">Delete</button></div></div>`).join(''):'<div class="card"><p>Nothing saved yet. Create a QR code and tap \u201cSave to My QR codes\u201d.</p><button class="btn" onclick="go(\'create\')">Create a QR code</button></div>'}
+ catch{el.innerHTML='<div class="card"><p style="margin:0">Saved QR codes aren\u2019t available in this browser mode (private browsing can block storage).</p></div>'}}
+function restore(r){$('ctype').value=r.type;fields();
+ for(const k in r.f){const e=$('f_'+k);if(e)e.value=r.f[k]}
+ if(r.type==='custom'){$('crows').innerHTML='';(r.rows||[]).forEach(x=>{addRow();const c=$('crows').lastChild;c.querySelector('.crl').value=x[0];c.querySelector('.crv').value=x[1]});if(r.fmt)$('f_fmt').value=r.fmt}
+ imgData=r.img||null;const o=r.o;$('fg').value=o.fg;$('fg2').value=o.fg2;$('bg').value=o.bg;$('c_grad').checked=!!o.grad;$('c_tr').checked=!!o.transp;$('c_dot').value=o.dot;$('c_eye').value=o.eye;$('c_ec').value=o.ec;$('c_ls').value=o.logoSize;$('c_lab').value=o.label||'';$('sz').value=r.px||400;logoData=o.logo||null;
+ editingId=r.id;$('qname').value=r.name;make();updSave()}
+function editQR(id){const r=mineCache.find(x=>x.id===id);if(!r)return;go('create');restore(r)}
+function renameQR(id){const r=mineCache.find(x=>x.id===id);if(!r)return;$('sin').innerHTML=`<h2>Rename</h2><input type="text" id="rn" maxlength="60" value="${esc(r.name)}"><div class="row"><button class="btn" style="flex:1" onclick="doRename('${id}')">Save</button><button class="btn g" style="flex:1" onclick="closeSheet()">Cancel</button></div>`;$('sheet').classList.add('on');setTimeout(()=>$('rn').focus(),30)}
+async function doRename(id){const r=mineCache.find(x=>x.id===id),n=$('rn').value.trim();if(!n)return toast('Enter a name');r.name=n;r.updated=Date.now();try{await DB.put(r)}catch{toast('Couldn\u2019t save')}closeSheet()}
+function delQR(id){const r=mineCache.find(x=>x.id===id);if(!r)return;$('sin').innerHTML=`<h2>Delete this QR code?</h2><p>\u201c${esc(r.name)}\u201d will be removed from this device. This can\u2019t be undone.</p><div class="row"><button class="btn" style="flex:1;background:var(--bad);color:#fff" onclick="doDel('${id}')">Delete</button><button class="btn g" style="flex:1" onclick="closeSheet()">Cancel</button></div>`;$('sheet').classList.add('on')}
+async function doDel(id){try{await DB.del(id);if(editingId===id){editingId=null;updSave()}}catch{toast('Couldn\u2019t delete')}closeSheet()}
+function copyQR(id){const r=mineCache.find(x=>x.id===id);if(r)cp(r.payload)}
+function svgToPng(svg){return new Promise((res,rej)=>{const im=new Image();im.onload=()=>{const c=document.createElement('canvas');c.width=im.width;c.height=im.height;c.getContext('2d').drawImage(im,0,0);c.toBlob(b=>b?res(b):rej(),'image/png')};im.onerror=rej;im.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg)})}
+async function dlQR(id,fmt){const r=mineCache.find(x=>x.id===id);if(!r)return;try{const svg=buildSVG(r.payload,r.o,800),b=fmt==='svg'?new Blob([svg],{type:'image/svg+xml'}):await svgToPng(svg),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=(r.name.replace(/[^\w\- ]+/g,'').trim()||'my-qr-code')+'.'+fmt;a.click();toast('Downloading\u2026 if it doesn\u2019t start, try Copy or Share')}catch{toast('Couldn\u2019t build that file')}}
+/* welcome back */
+const WB=['Welcome back! Create more QR codes now, free.','Missed you! Your next QR code is a few taps away, and it\u2019s free.','Need a QR code for a link, Wi-Fi or a contact? Make as many as you like, free.'];
+function seen(){const n=Date.now(),a=S.last?n-S.last:0;S.last=n;persist();return a}
+function welcome(a){const d=Math.floor(a/864e5);$('wbT').textContent=WB[d%WB.length];$('wb').style.display='flex';if(cur!=='home')go('home')}
+function wbGo(){$('wb').style.display='none';go('create')}
+document.addEventListener('visibilitychange',()=>{if(document.hidden){S.last=Date.now();persist()}else{const a=seen();if(a>=3*864e5)welcome(a)}});
+/* install guide */
+const BRN={safari:'Safari',chrome:'Chrome',edge:'Edge',firefox:'Firefox',samsung:'Samsung Internet',opera:'Opera',inapp:'in-app browser',other:'your browser'};
+const DEVN={iphone:'iPhone',ipad:'iPad','android-phone':'Android phone','android-tablet':'Android tablet',tablet:'Tablet',desktop:'Computer'};
+const SV={share:'<path d="M12 15V3M8 7l4-4 4 4"/><path d="M6 10H5a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-9a1 1 0 0 0-1-1h-1"/>',addsq:'<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M12 8v8M8 12h8"/>',dots:'<circle cx="12" cy="5" r="1.5" fill="currentColor"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/><circle cx="12" cy="19" r="1.5" fill="currentColor"/>',menu:'<path d="M4 7h16M4 12h16M4 17h16"/>',check:'<path d="M5 12l5 5 9-10"/>',install:'<path d="M12 4v11M8 11l4 4 4-4M5 20h14"/>',compass:'<circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/>',dock:'<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>'};
+let deferred=null,insLast=null,insAuto=false,guideT=0;
+function detect(){
+ const ua=navigator.userAgent||'',tp=navigator.maxTouchPoints||0;
+ const ipad=/iPad/.test(ua)||(navigator.platform==='MacIntel'&&tp>1),iph=/iPhone|iPod/.test(ua),and=/Android/.test(ua);
+ let dev='desktop';
+ if(ipad)dev='ipad';else if(iph)dev='iphone';else if(/Silk|Kindle|KF[A-Z]{2,}|PlayBook|Tablet/.test(ua))dev='tablet';else if(and)dev=/Mobile/.test(ua)?'android-phone':'android-tablet';
+ let br='other';
+ if(/FBAN|FBAV|Instagram|Line\/|MicroMessenger|Snapchat|TikTok|WhatsApp|; wv\)/.test(ua))br='inapp';
+ else if(/EdgiOS|EdgA|Edg\//.test(ua))br='edge';
+ else if(/FxiOS|Firefox/.test(ua))br='firefox';
+ else if(/SamsungBrowser/.test(ua))br='samsung';
+ else if(/OPR\/|OPiOS|Opera/.test(ua))br='opera';
+ else if(/CriOS|Chrome\//.test(ua))br='chrome';
+ else if(/Safari\//.test(ua))br='safari';
+ return{dev,br}}
+function plan(d){
+ const dev=d.dev,br=d.br,ios=dev==='iphone'||dev==='ipad';
+ if(br==='inapp')return{n:'This in-app browser can’t add apps to your home screen. Open the page in '+(ios?'Safari':'Chrome')+' first.',s:[['compass','Tap the menu or share icon in the corner of this screen.'],['compass','Choose “Open in browser”.'],['install','Then open this guide again from Settings.']]};
+ if(ios){
+  if(br==='safari')return{s:[['share',dev==='ipad'?'Tap the Share button in the Safari toolbar at the top of the screen.':'Tap the Share button in the toolbar at the bottom of Safari.'],['addsq','Scroll down and tap “Add to Home Screen”.'],['check','Tap “Add” in the top-right corner.']]};
+  return{n:'Adding to the home screen from '+BRN[br]+' on iOS needs iOS 16.4 or later. If you can’t find the option, open this page in Safari instead.',s:[['share','Tap the Share button.'],['addsq','Tap “Add to Home Screen”. Scroll down if you don’t see it.'],['check','Tap “Add”.']]}}
+ if(dev==='desktop'){
+  if(br==='safari')return{n:'Needs Safari 17 or later.',s:[['dock','In the menu bar, click File.'],['addsq','Choose “Add to Dock…”.'],['check','Click “Add”.']]};
+  if(br==='chrome'||br==='edge')return{s:[['install','Click the install icon at the right end of the address bar.'],['check','Or open the browser menu and choose “Install My QR Code”.']]};
+  return{n:'This browser can’t install web apps. Chrome, Edge and Safari can.',s:[]}}
+ if(br==='samsung')return{s:[['menu','Tap the menu (three lines) in the browser toolbar.'],['addsq','Tap “Add page to”, then “Home screen”.'],['check','Confirm with “Add”.']]};
+ if(br==='firefox')return{s:[['dots','Tap the three-dot menu.'],['install','Tap “Install” (or “Add to Home screen”).'],['check','Confirm with “Add”.']]};
+ if(br==='edge')return{s:[['dots','Tap the menu (three dots) in the browser toolbar.'],['install','Tap “Add to phone” or “Add to Home screen”.'],['check','Confirm with “Add”.']]};
+ if(br==='chrome')return{s:[['dots','Tap the three-dot menu in the top-right corner.'],['install','Tap “Install app” or “Add to Home screen”.'],['check','Follow the prompt and tap “Install”.']]};
+ return{n:'Menus differ between browsers. Look for one of these options.',s:[['dots','Open your browser’s menu.'],['install','Find “Install app” or “Add to Home screen”.'],['check','Confirm to finish.']]}}
+const standalone=()=>matchMedia('(display-mode: standalone)').matches||matchMedia('(display-mode: fullscreen)').matches||navigator.standalone===true;
+const installed=()=>standalone()||!!S.ins.i;
+function refreshIns(){const e=$('insStat');if(e)e.textContent=installed()?'My QR Code is installed on this device.':'Add My QR Code to your home screen for one-tap scanning.'}
+function openGuide(manual){
+ const d=detect(),p=plan(d),inst=installed();
+ $('insD').textContent=DEVN[d.dev]+' · '+BRN[d.br];
+ $('insT').textContent=inst?'My QR Code is installed':'Add My QR Code to your home screen';
+ $('insN').textContent=inst?'You’re using the installed app, or it was already added on this device. Nothing more to do.':deferred?'Tap Install now, or follow the steps below.':(p.n||'Open My QR Code like a normal app: one tap, no browser bars.');
+ $('insS').innerHTML=inst?'':p.s.map((x,i)=>`<li><span class="n">${i+1}</span><span class="ti"><svg viewBox="0 0 24 24" aria-hidden="true">${SV[x[0]]}</svg></span><span>${x[1]}</span></li>`).join('');
+ $('insA').innerHTML=(!inst&&deferred?'<button class="btn" style="flex:1" onclick="insInstall()">Install now</button>':'')+'<button class="btn g" style="flex:1" onclick="insClose()">Got it</button>';
+ insAuto=!manual;insLast=document.activeElement;$('ins').classList.add('on');
+ setTimeout(()=>{const b=$('insA').querySelector('button');if(b)b.focus()},30)}
+function insClose(){$('ins').classList.remove('on');if(insAuto){S.ins.d=1;persist();insAuto=false}if(insLast&&insLast.focus)insLast.focus()}
+async function insInstall(){if(!deferred)return;const dp=deferred;deferred=null;dp.prompt();try{const r=await dp.userChoice;if(r.outcome==='accepted'){S.ins.i=1;persist()}}catch{}insClose();refreshIns()}
+function bump(){S.ins.e=(S.ins.e||0)+1;persist();maybeGuide()}
+function maybeGuide(){
+ clearTimeout(guideT);if(installed()||S.ins.d||S.ins.e<6)return;
+ const d=detect();if(d.dev==='desktop'&&!deferred)return;if(!plan(d).s.length)return;
+ guideT=setTimeout(()=>{const a=document.activeElement;
+  if(installed()||S.ins.d||$('sheet').classList.contains('on')||$('ins').classList.contains('on')||$('sl').classList.contains('on')||(cur==='scan'&&stream)||cur==='create'||(a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)))return;
+  openGuide(0)},2000)}
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferred=e});
+addEventListener('appinstalled',()=>{S.ins.i=1;deferred=null;persist();if($('ins').classList.contains('on'))insClose();refreshIns()});
+addEventListener('keydown',e=>{if(!$('ins').classList.contains('on'))return;if(e.key==='Escape'){insClose();return}
+ if(e.key==='Tab'){const f=[...$('ins').querySelectorAll('button')];if(!f.length)return;const i=f.indexOf(document.activeElement);if(e.shiftKey&&i<=0){e.preventDefault();f[f.length-1].focus()}else if(!e.shiftKey&&(i===f.length-1||i<0)){e.preventDefault();f[0].focus()}}});
+(async()=>{try{if(!/^https?:$/.test(location.protocol))return;const m=await fetch('manifest.json',{method:'HEAD'});
+ if(m.ok&&/json/.test(m.headers.get('content-type')||'')){const l=document.createElement('link');l.rel='manifest';l.href='manifest.json';document.head.appendChild(l)}
+ if('serviceWorker' in navigator){const w=await fetch('sw.js',{method:'HEAD'});if(w.ok&&/javascript/.test(w.headers.get('content-type')||''))navigator.serviceWorker.register('sw.js')}}catch{}})();
+/* end install guide */
+/* boot */
+function net(){$('off').style.display=navigator.onLine?'none':'block'}
+addEventListener('online',net);addEventListener('offline',net);net();
+addEventListener('keydown',e=>{if(e.key==='Escape'&&$('sheet').classList.contains('on'))closeSheet()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&cur==='scan')stopCam()});
+applySet();fields();
+const h0=(location.hash||'').slice(1);go(TABS.some(t=>t[0]===h0)?h0:'home');
+const a0=seen();if(a0>=3*864e5)welcome(a0);
+</script></body></html>
