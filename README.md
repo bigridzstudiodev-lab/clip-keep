@@ -12,7 +12,8 @@ to your browser.
   set `YT_DLP_PATH`). The server resolves it automatically.
 - **FFmpeg** (and FFprobe) on your `PATH` — needed to merge video+audio streams
   and to convert audio to MP3/M4A/WAV. Without it, single-file downloads still
-  work but high-resolution video and audio conversion are limited.
+  work; audio stays in its original format and separate video/audio streams
+  are not offered as a silent video fallback.
 
 ## Run locally
 
@@ -51,7 +52,17 @@ Then open <http://127.0.0.1:5000>. Set a different port with
 Errors return `{ error, code }` with a stable `code` so clients can show a
 specific message: `ENGINE_UNAVAILABLE`, `TIMEOUT`, `RATE_LIMIT`,
 `PRIVATE_OR_RESTRICTED`, `NOT_FOUND`, `UNSUPPORTED`, `DRM`,
-`EXTRACTION_FAILED`, `INTERNAL`.
+`EXTRACTION_FAILED`, `FILE_TOO_LARGE`, `UNSAFE_URL`, `DOWNLOAD_FAILED`,
+`FFMPEG_FAILED`, `INTERNAL`.
+
+Direct downloads resolve and pin public DNS addresses, validate each redirect,
+and enforce the streamed size limit (1 GiB by default). Configure
+`MAX_FILE_SIZE_BYTES`, `MAX_CONCURRENT_JOBS` (1–16; default 4),
+`DOWNLOAD_TIMEOUT_MS`, and `DIRECT_IDLE_TIMEOUT_MS` on the backend. Internal,
+private, reserved, or single-label hostnames are rejected.
+Direct-link redirects are revalidated and DNS-pinned per hop. yt-dlp controls
+its own extractor/CDN requests after the initial URL check; production hosts
+should additionally enforce outbound egress rules for those subprocesses.
 
 ## Deployment
 
@@ -63,7 +74,7 @@ for the **frontend**.
 
 ### Backend (required — pick one persistent container host)
 
-The repo includes a `Dockerfile` (Node + FFmpeg + Linux yt-dlp) and a
+The repo includes a `Dockerfile` (Node + FFmpeg + SHA-256-pinned Linux yt-dlp) and a
 `render.yaml` blueprint.
 
 **Render / Railway / Fly.io (recommended, free tier available):**
@@ -123,6 +134,7 @@ requests. Point your domain at that container instead of Vercel.
 | `vercel.json` | Vercel static-frontend build config |
 | `scripts/build-frontend.js` | Builds `dist/` and injects the API URL |
 | `scripts/local-test.js` | End-to-end API test (info, video, audio, cancel, errors) |
+| `scripts/backend-test.js` | Local integration tests for URL safety, streaming, cancellation, limits, and process cleanup |
 | `package.json` / `package-lock.json` | Dependencies |
 
 ## Notes

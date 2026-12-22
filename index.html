@@ -390,6 +390,9 @@ if(c==='UNSUPPORTED')return 'This platform or link is not supported.';
 if(c==='PRIVATE_OR_RESTRICTED')return 'This media is private, login-only, or restricted in your region.';
 if(c==='NOT_FOUND')return 'This media was not found. It may have been deleted or made private.';
 if(c==='DRM')return 'This media is DRM-protected and cannot be downloaded.';
+if(c==='FFMPEG_FAILED')return 'Media processing failed. Please try again or choose another format.';
+if(c==='FILE_TOO_LARGE')return e.message||'This file exceeds the server download limit.';
+if(c==='UNSAFE_URL')return 'This link or its redirect points to a blocked destination.';
 if(e.status===429)return 'Too many requests. Please slow down and try again.';
 if(e.status>=500)return 'Extraction failed on the server. Please try again shortly.';
 return e.message||'Something went wrong. Please try again.';
@@ -482,6 +485,7 @@ const B=API_BASE,box=$('prog'),bar=$('pgi'),txt=$('pgt');
 box.classList.remove('hid');bar.style.width='0%';txt.textContent='Starting…';note('');
 $('pCancel').disabled=false;
 const name=$('fname').value.trim()||(info&&info.title)||'';
+let jobWarning='';
 try{
 let r;
 try{r=await fetch(B+'/api/start',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:cur,name,...o})});}
@@ -499,6 +503,7 @@ for(let attempt=0;attempt<3;attempt++){
 }
 if(!pr.ok||p.state==='error')throw makeErr(p.error||'Download expired. Please try again.',p.code,pr.status);
 if(p.state==='cancelled')throw new Error('Download cancelled.');
+jobWarning=p.warning||jobWarning;
 bar.style.width=Math.min(p.pct||0,100)+'%';
 if(p.state==='done'){txt.textContent='Ready';break;}
 if(p.state==='extracting')txt.textContent='Extracting information…';
@@ -510,7 +515,7 @@ bar.style.width='100%';
 txt.textContent="Handed to your browser\u2019s download manager.";
 const a=document.createElement('a');a.href=B+'/api/file/'+encodeURIComponent(j.id);a.rel='noopener';
 document.body.appendChild(a);a.click();a.remove();
-note('Download started. Check your Downloads folder or Files app.','ok',()=>dl(o,label));
+note(jobWarning||'Download started. Check your Downloads folder or Files app.',jobWarning?'in2':'ok',()=>dl(o,label));
 }catch(e){curJob=null;box.classList.add('hid');note(netMsg(e),'er',()=>dl(o,label))}
 }
 

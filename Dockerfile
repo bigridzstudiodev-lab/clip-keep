@@ -4,16 +4,26 @@
 # keep yt-dlp/FFmpeg processes alive reliably.
 FROM node:20-bookworm-slim
 
+ARG TARGETARCH
+
 # FFmpeg + FFprobe + Python (yt-dlp needs Python for some extractors).
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
       ffmpeg python3 ca-certificates curl \
  && rm -rf /var/lib/apt/lists/*
 
-# Latest Linux yt-dlp binary (avoids the Windows yt-dlp.exe shipped in the repo).
-RUN curl -L --fail -o /usr/local/bin/yt-dlp \
-      https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_linux \
- && chmod +x /usr/local/bin/yt-dlp
+# Pin the backend engine to a release and verify its published SHA-256 before use.
+RUN set -eu; \
+    case "$TARGETARCH" in \
+      amd64) asset=yt-dlp_linux; sha=57fb976d662123be366065e364f0f4a8924007c2988c7b1ca3b309201333cc7a ;; \
+      arm64) asset=yt-dlp_linux_aarch64; sha=13bfe554bc33a4c476a57f95484ddc3003a67d57381002ce2193005b84cbb81a ;; \
+      *) echo "Unsupported yt-dlp architecture: $TARGETARCH" >&2; exit 1 ;; \
+    esac; \
+    curl --fail --location --retry 3 \
+      "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/$asset" \
+      -o /usr/local/bin/yt-dlp; \
+    echo "$sha  /usr/local/bin/yt-dlp" | sha256sum --check --status; \
+    chmod 0755 /usr/local/bin/yt-dlp
 
 WORKDIR /app
 COPY package*.json ./
