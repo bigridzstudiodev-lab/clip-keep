@@ -1,18 +1,20 @@
 # ClipKeep — Social Media Video & Audio Downloader
 
-A small self-hosted web app that downloads video and audio from public links
-(YouTube, TikTok, Facebook, Instagram, and direct media URLs) straight to your
-browser.
+A small web app that downloads video and audio from public links
+(YouTube, TikTok, Facebook, Instagram, X, direct media URLs, and more) straight
+to your browser.
 
 ## Requirements
 
 - **Node.js** 18 or newer
-- **yt-dlp.exe** in this folder (already included) — the download engine
-- **FFmpeg** on your `PATH` — needed to merge video+audio streams and to
-  convert audio to MP3/M4A/WAV. Without it, single-file downloads still work
-  but high-resolution video and audio conversion will be limited.
+- **yt-dlp** — the download engine. On Windows `yt-dlp.exe` is included in this
+  repo; on Linux/macOS install the platform binary (e.g. `yt-dlp` on `PATH`, or
+  set `YT_DLP_PATH`). The server resolves it automatically.
+- **FFmpeg** (and FFprobe) on your `PATH` — needed to merge video+audio streams
+  and to convert audio to MP3/M4A/WAV. Without it, single-file downloads still
+  work but high-resolution video and audio conversion are limited.
 
-## Run
+## Run locally
 
 **Windows (easiest):** double-click `start.bat` — it installs dependencies,
 opens the browser, and starts the server.
@@ -24,26 +26,103 @@ npm install
 npm start
 ```
 
-Then open <http://127.0.0.1:5000> in your browser.
-Set a different port with `$env:PORT=8080; npm start`.
+Then open <http://127.0.0.1:5000>. Set a different port with
+`$env:PORT=8080; npm start`.
 
 ## How it works
 
-1. Paste a supported link into the box and press **Get media**.
-2. Choose video (with quality options) or audio (MP3 / M4A / WAV).
+1. Paste a link into the box and press **Download**.
+2. Choose **Smart Download** or pick a specific video/audio format.
 3. Download — the file is processed in a temporary folder and streamed to your
-   device, then removed from the server automatically.
+   device, then removed from the server automatically. Progress is shown live,
+   and a download can be cancelled mid-way.
+
+## API
+
+| Method | Route | Purpose |
+|---|---|---|
+| `GET`  | `/api/health` | `{ ok, yt_dlp, ffmpeg, active_jobs, platform }` |
+| `POST` | `/api/info` | Extract metadata + formats (`{ url }`) |
+| `POST` | `/api/start` | Start a download job (`{ url, kind, format_id, fmt, name }`) → `{ id }` |
+| `GET`  | `/api/progress/:id` | Poll job state (`queued`/`extracting`/`downloading`/`processing`/`done`/`error`/`cancelled`) |
+| `POST` | `/api/cancel/:id` | Cancel a running job (kills the whole process tree) |
+| `GET`  | `/api/file/:id` | Stream the finished file as an attachment |
+
+Errors return `{ error, code }` with a stable `code` so clients can show a
+specific message: `ENGINE_UNAVAILABLE`, `TIMEOUT`, `RATE_LIMIT`,
+`PRIVATE_OR_RESTRICTED`, `NOT_FOUND`, `UNSUPPORTED`, `DRM`,
+`EXTRACTION_FAILED`, `INTERNAL`.
+
+## Deployment
+
+Vercel serverless functions **cannot** reliably run this backend: yt-dlp and
+FFmpeg need real long-running processes and a writable temp directory, and the
+repo's `yt-dlp.exe` is a Windows binary that cannot execute on Vercel's Linux
+runtime. Host the **backend** on a persistent container host and keep Vercel
+for the **frontend**.
+
+### Backend (required — pick one persistent container host)
+
+The repo includes a `Dockerfile` (Node + FFmpeg + Linux yt-dlp) and a
+`render.yaml` blueprint.
+
+**Render / Railway / Fly.io (recommended, free tier available):**
+
+1. Create a new **Web Service (Docker)** from this repo.
+   - Render can use the included `render.yaml` ("New → Blueprint").
+   - Railway: deploy from repo, it detects the `Dockerfile`.
+   - Fly.io: `fly launch` from the repo.
+2. Set env vars as needed:
+   - `NODE_ENV=production` (server binds `0.0.0.0`)
+   - `CLIPKEEP_API_ORIGINS=https://clip-keep-woad.vercel.app` (optional CORS allowlist)
+   - `YT_DLP_PATH` (optional override; defaults to `yt-dlp` on PATH)
+   - `FFMPEG_PATH` (optional override; defaults to `ffmpeg` on PATH)
+3. Note the public URL, e.g. `https://clipkeep-backend.onrender.com`.
+4. Verify `https://YOUR-BACKEND/api/health` → `{"ok":true,"yt_dlp":true,"ffmpeg":true,...}`.
+
+**Any VPS / Docker host:**
+
+```bash
+docker build -t clipkeep-backend .
+docker run -p 8080:8080 -e NODE_ENV=production clipkeep-backend
+```
+
+### Frontend (Vercel)
+
+The frontend is a static page. `vercel.json` runs
+`node scripts/build-frontend.js`, which copies `index.html` + assets to `dist/`
+and injects the backend URL into `window.CLIPKEEP_API`.
+
+1. In the Vercel project, add an environment variable:
+   `CLIPKEEP_API_URL=https://YOUR-BACKEND-HOST` (trailing slash optional).
+2. Redeploy. The page will now call the backend cross-origin (the backend's
+   CORS allows all origins, or the allowlist from `CLIPKEEP_API_ORIGINS`).
+3. Verify the live site: paste a public link → media info loads → download
+   works.
+
+You can also override at runtime with `https://clip-keep-woad.vercel.app/?api=https://YOUR-BACKEND-HOST`.
+
+### Full-stack on one host (simplest)
+
+If you deploy the Docker container publicly, it serves **both** the frontend
+and API on the same origin — no `CLIPKEEP_API_URL` needed and no cross-origin
+requests. Point your domain at that container instead of Vercel.
 
 ## Files
 
 | Path | Purpose |
 |---|---|
-| `server.js` | Backend: API, job queue, rate limiting, cleanup |
+| `server.js` | Backend: API, job queue, process-tree control, rate limiting, cleanup |
 | `index.html` | Frontend UI (single file) |
 | `public/manifest.webmanifest` | PWA manifest |
 | `public/public/sw.js` | Service worker (offline app shell) |
-| `yt-dlp.exe` | Download engine |
+| `yt-dlp.exe` | Windows download engine (Windows only) |
 | `start.bat` | Windows launcher |
+| `Dockerfile` / `.dockerignore` | Linux backend image (Node + FFmpeg + yt-dlp) |
+| `render.yaml` | Render blueprint for the persistent backend |
+| `vercel.json` | Vercel static-frontend build config |
+| `scripts/build-frontend.js` | Builds `dist/` and injects the API URL |
+| `scripts/local-test.js` | End-to-end API test (info, video, audio, cancel, errors) |
 | `package.json` / `package-lock.json` | Dependencies |
 
 ## Notes
@@ -51,4 +130,6 @@ Set a different port with `$env:PORT=8080; npm start`.
 - Only public content can be downloaded; private, restricted, or DRM-protected
   media is refused with an explanation.
 - Files are temporary: jobs expire after 30 minutes and temporary files are
-  deleted after delivery, on failure, or on restart.
+  deleted after delivery, on failure, on cancel, or on restart.
+- Technical error details are logged on the server; users only see short,
+  safe messages.

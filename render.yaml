@@ -1,0 +1,17 @@
+# One-click persistent backend for ClipKeep (Render.com).
+# Provides a Linux container with Node + FFmpeg + yt-dlp, long-running
+# processes, temp file processing, progress, cancellation and concurrency —
+# everything Vercel serverless functions cannot reliably provide.
+services:
+  - type: web
+    name: clipkeep-backend
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: CLIPKEEP_API_ORIGINS
+        value: "https://clip-keep-woad.vercel.app"  # allowed frontend origins (optional)

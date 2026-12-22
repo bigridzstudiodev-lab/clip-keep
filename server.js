@@ -9,7 +9,18 @@ const { v4: uuidv4 } = require('uuid');
 const app = express();
 const PORT = process.env.PORT || 5000;
 
-app.use(cors({ origin: '*' }));
+// CORS: if CLIPKEEP_API_ORIGINS is set (comma-separated), only allow those
+// frontends; otherwise allow any origin (the API is public and read-only apart
+// from starting downloads).
+const ALLOWED_ORIGINS = (process.env.CLIPKEEP_API_ORIGINS || '')
+  .split(',').map(s => s.trim()).filter(Boolean);
+app.use(cors({
+  origin: ALLOWED_ORIGINS.length === 0 ? '*' : (origin, cb) => {
+    // Allow same-origin/no-Origin requests and any explicitly listed frontend.
+    if (!origin || ALLOWED_ORIGINS.includes(origin)) return cb(null, true);
+    return cb(null, false);
+  },
+}));
 app.use(express.json({ limit: '2mb' }));
 
 // ---------------------------------------------------------------------------
@@ -34,7 +45,96 @@ const ROOT = path.resolve(__dirname);
 const TMP = path.join(os.tmpdir(), 'clip-keep');
 fs.mkdirSync(TMP, { recursive: true });
 
-const YT_DLP = path.join(ROOT, 'yt-dlp.exe');
+// ---------------------------------------------------------------------------
+// yt-dlp binary resolution
+//
+// The repo ships a Windows `yt-dlp.exe` for local use. Linux servers (Vercel,
+// Docker, Render, Railway…) cannot execute a PE binary — spawning it there
+// fails with "cannot execute binary file". So we pick the right binary for the
+// platform: an explicit CLI_PATH override, a platform-named binary in the repo
+// (e.g. `yt-dlp-linux`), a system install on PATH, or the repo's `yt-dlp.exe`
+// on Windows. If nothing is runnable we report it clearly. On Linux we also
+// attempt a one-time download into the temp dir (best effort; may be
+// read-only on serverless).
+// ---------------------------------------------------------------------------
+const IS_WIN = process.platform === 'win32';
+const YT_DLP_NAME = IS_WIN ? 'yt-dlp.exe' : 'yt-dlp';
+const YT_DLP_REPO = path.join(ROOT, YT_DLP_NAME);
+const YT_DLP_EXE = path.join(ROOT, 'yt-dlp.exe');
+const YT_DLP_DOWNLOAD_URL = process.platform === 'darwin'
+  ? 'https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_macos'
+  : 'https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_linux';
+
+function findOnPath(name) {
+  const dirs = (process.env.PATH || '').split(path.delimiter).filter(Boolean);
+  const exts = IS_WIN ? ['.exe', '.cmd', '.bat', ''] : [''];
+  for (const d of dirs) {
+    for (const ext of exts) {
+      const p = path.join(d, name + ext);
+      try {
+        if (fs.existsSync(p) && fs.statSync(p).isFile()) return p;
+      } catch { /* ignore */ }
+    }
+  }
+  return null;
+}
+
+// Resolve synchronously once at startup. If a platform binary is missing on
+// Linux we try one lazy download (in ensureYtDlp) the first time it's needed.
+let YT_DLP = (() => {
+  if (process.env.YT_DLP_PATH && fs.existsSync(process.env.YT_DLP_PATH)) return process.env.YT_DLP_PATH;
+  if (fs.existsSync(YT_DLP_REPO)) return YT_DLP_REPO;
+  const onPath = findOnPath('yt-dlp');
+  if (onPath) return onPath;
+  if (IS_WIN && fs.existsSync(YT_DLP_EXE)) return YT_DLP_EXE;
+  return null;
+})();
+let ytDlpInitPromise = null;
+
+async function ensureYtDlp() {
+  if (YT_DLP) return YT_DLP;
+  if (ytDlpInitPromise) return ytDlpInitPromise;
+  ytDlpInitPromise = (async () => {
+    if (IS_WIN) return null;
+    // Best-effort: fetch the platform build into the temp dir (writable on
+    // normal hosts; throws quickly on read-only serverless filesystems).
+    const dest = path.join(TMP, YT_DLP_NAME);
+    if (fs.existsSync(dest)) { YT_DLP = dest; return YT_DLP; }
+    try {
+      const lib = YT_DLP_DOWNLOAD_URL.startsWith('https:') ? require('https') : require('http');
+      await new Promise((resolve, reject) => {
+        const req = lib.get(YT_DLP_DOWNLOAD_URL, (res) => {
+          if (res.statusCode && res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+            res.resume();
+            lib.get(res.headers.location, (r2) => {
+              if (r2.statusCode !== 200) { r2.resume(); return reject(new Error('HTTP ' + r2.statusCode)); }
+              const out = fs.createWriteStream(dest);
+              r2.pipe(out);
+              out.on('finish', () => out.close(() => resolve()));
+              out.on('error', reject);
+            }).on('error', reject);
+            return;
+          }
+          if (res.statusCode !== 200) { res.resume(); return reject(new Error('HTTP ' + res.statusCode)); }
+          const out = fs.createWriteStream(dest);
+          res.pipe(out);
+          out.on('finish', () => out.close(() => resolve()));
+          out.on('error', reject);
+        });
+        req.on('error', reject);
+        req.setTimeout(60000, () => req.destroy(new Error('download timeout')));
+      });
+      try { fs.chmodSync(dest, 0o755); } catch {}
+      YT_DLP = dest;
+      return YT_DLP;
+    } catch (e) {
+      console.error('[ClipKeep] Could not provision yt-dlp binary:', e.message);
+      return null;
+    }
+  })();
+  return ytDlpInitPromise;
+}
+
 const MAX_FILE_SIZE = 1024 * 1024 * 1024;
 const DOWNLOAD_TIMEOUT_MS = 300000;
 const INFO_TIMEOUT_MS = 60000;
@@ -76,7 +176,9 @@ let ffmpegAvailable = null;
 function checkFfmpeg() {
   if (ffmpegAvailable !== null) return ffmpegAvailable;
   try {
-    require('child_process').execFileSync('ffmpeg', ['-version'], { stdio: 'pipe', timeout: 5000 });
+    require('child_process').execFileSync(
+      process.env.FFMPEG_PATH || 'ffmpeg', ['-version'], { stdio: 'pipe', timeout: 5000 }
+    );
     ffmpegAvailable = true;
   } catch {
     ffmpegAvailable = false;
@@ -90,7 +192,49 @@ function checkFfmpeg() {
 const jobs = new Map();
 const activeDownloads = new Map();
 const rateHits = new Map();
-let activeJobCount = 0;
+
+// ---------------------------------------------------------------------------
+// Reliable process-tree termination
+//
+// yt-dlp can spawn child processes (FFmpeg for muxing, its own sub-processes).
+// On Windows `child.kill('SIGTERM')` only signals the direct child and leaves
+// grandchildren running, which kept orphaned yt-dlp processes alive after a
+// cancel. On POSIX we kill the whole process group. `taskkill /T /F` on Windows
+// terminates the tree; `child.kill` is used as a fallback.
+// ---------------------------------------------------------------------------
+function killProcessTree(child) {
+  if (!child || !child.pid) return;
+  const pid = child.pid;
+  // If the direct child already exited, there is nothing of ours left to signal;
+  // (children it spawned are re-parented — see the tree walk below.)
+  if (process.platform === 'win32') {
+    // IMPORTANT: do NOT call child.kill() first on Windows. yt-dlp is a
+    // PyInstaller bootloader that re-executes itself as a child worker; if the
+    // bootloader dies first the worker is re-parented and `taskkill /T` can no
+    // longer find it, leaving an orphaned process behind. Let taskkill /T /F
+    // walk the live tree and kill both the bootloader and the worker.
+    try {
+      require('child_process').execFile('taskkill', ['/PID', String(pid), '/T', '/F'], { timeout: 8000 }, () => {
+        try { child.kill('SIGKILL'); } catch { /* already gone */ }
+      });
+    } catch {
+      try { child.kill('SIGKILL'); } catch { /* ignore */ }
+    }
+  } else {
+    // POSIX: kill the whole process group when the child leads one, plus a
+    // direct SIGKILL as a fallback for children not in the group.
+    try { process.kill(-pid, 'SIGKILL'); } catch { /* not a group leader */ }
+    try { child.kill('SIGKILL'); } catch { /* ignore */ }
+  }
+}
+
+function stopJobProcess(id) {
+  const proc = activeDownloads.get(id);
+  if (proc) {
+    killProcessTree(proc);
+    activeDownloads.delete(id);
+  }
+}
 
 // ---------------------------------------------------------------------------
 // Rate limiting
@@ -190,22 +334,26 @@ function detectPlatform(url) {
 function cleanupJob(id) {
   const job = jobs.get(id);
   if (job) {
-    // Kill any active download process for this job
-    const proc = activeDownloads.get(id);
-    if (proc) {
-      try { proc.kill('SIGTERM'); } catch {}
-      activeDownloads.delete(id);
-    }
+    // Kill any active download process tree for this job
+    stopJobProcess(id);
     if (job.jobDir) {
       try { fs.rmSync(job.jobDir, { recursive: true, force: true }); } catch {}
     }
-    // FIX: Only decrement if the job had been counted (createdAt is set when activeJobCount++)
-    if (job.counted) {
-      activeJobCount = Math.max(0, activeJobCount - 1);
-      job.counted = false; // prevent double-decrement
-    }
   }
   jobs.delete(id);
+}
+
+// A job holds a concurrency slot only while it is still in flight. Terminal
+// jobs (done / error / cancelled) stay in the map so their file can be served
+// or their error polled, but they must NOT count against MAX_CONCURRENT_JOBS —
+// otherwise failed or unfetched downloads would block new ones for 30 minutes.
+const TERMINAL_STATES = new Set(['done', 'error', 'cancelled']);
+function activeJobsCount() {
+  let n = 0;
+  for (const job of jobs.values()) {
+    if (!TERMINAL_STATES.has(job.state)) n++;
+  }
+  return n;
 }
 
 // Periodically remove expired jobs
@@ -224,11 +372,13 @@ startJobTtl();
 // ---------------------------------------------------------------------------
 // yt-dlp info fetch (no double-timeout)
 // ---------------------------------------------------------------------------
-function runYtDlp(args, timeoutMs) {
+function runYtDlp(args, timeoutMs, binPath) {
   return new Promise((resolve, reject) => {
+    const bin = binPath || YT_DLP;
+    if (!bin) return reject({ err: new Error('yt-dlp binary not available'), stdout: '', stderr: '', code: 'ENOENT' });
     // FIX: Removed the manual setTimeout — execFile's own timeout option is sufficient.
     // Having both caused a second reject() after the process already died.
-    execFile(YT_DLP, args, { timeout: timeoutMs, maxBuffer: 50 * 1024 * 1024 }, (err, out, errOut) => {
+    execFile(bin, args, { timeout: timeoutMs, maxBuffer: 50 * 1024 * 1024 }, (err, out, errOut) => {
       const stdout = out ? out.toString() : '';
       const stderr = errOut ? errOut.toString() : '';
       if (err) {
@@ -238,6 +388,64 @@ function runYtDlp(args, timeoutMs) {
       }
     });
   });
+}
+
+// ---------------------------------------------------------------------------
+// Error classification
+//
+// yt-dlp failures used to all collapse into one generic "link may be private,
+// deleted, or unsupported" message. That masked real failures (missing binary,
+// rate limits, timeouts, geo blocks) and made the live site look broken for
+// valid links. Classify the underlying error and log the technical detail on
+// the server, while returning a short, safe, user-facing message + code.
+// ---------------------------------------------------------------------------
+function classifyExtractError(e) {
+  const raw = String((e && (e.stderr || (e.err && e.err.message) || e.message)) || e || '');
+  const text = raw.toLowerCase();
+  const code = e && e.code;
+
+  if (code === 'ENOENT' || /cannot execute binary file|no such file or directory.*yt-dlp|yt-dlp.*not found/.test(text)) {
+    return { status: 503, code: 'ENGINE_UNAVAILABLE', user: 'Download engine is not available on the server. Please try again later.' };
+  }
+  if (code === 'ETIMEDOUT' || /timed out|timeout/.test(text)) {
+    return { status: 504, code: 'TIMEOUT', user: 'The platform took too long to respond. Please try again.' };
+  }
+  if (/rate[- ]?limit|too many requests|429|sign in to confirm you.?re not a bot|confirm you.?re not a bot/.test(text)) {
+    return { status: 429, code: 'RATE_LIMIT', user: 'The platform is rate-limiting requests right now. Please wait a moment and try again.' };
+  }
+  if (/private|login required|sign in|members-only|requires authentication|not available in your country|geo.?restrict|blocked in your country/.test(text)) {
+    return { status: 403, code: 'PRIVATE_OR_RESTRICTED', user: 'This media is private, login-only, or restricted in your region.' };
+  }
+  if (/unavailable|deleted|removed|404|not found|does not exist|video has been removed/.test(text)) {
+    return { status: 404, code: 'NOT_FOUND', user: 'This media was not found. It may have been deleted or made private.' };
+  }
+  if (/unsupported url|is not a valid url|no video formats found|unable to extract|no suitable extractor/.test(text)) {
+    return { status: 422, code: 'UNSUPPORTED', user: 'This link is not supported or contains no downloadable media.' };
+  }
+  if (/drm|protected/.test(text)) {
+    return { status: 403, code: 'DRM', user: 'This media is DRM-protected and cannot be downloaded.' };
+  }
+  return { status: 502, code: 'EXTRACTION_FAILED', user: 'Unable to extract media information. Please check the link and try again.' };
+}
+
+function logExtractError(context, url, e) {
+  const detail = String((e && (e.stderr || (e.err && e.err.message) || e.message)) || e || '')
+    .replace(/\s+/g, ' ').trim().slice(0, 500);
+  console.error(`[ClipKeep] ${context} failed for ${url}: ${detail}`);
+}
+
+// Strip a UTF-8 BOM if present, then parse the first JSON object from yt-dlp.
+function parseYtDlpJson(stdout) {
+  let s = String(stdout || '').replace(/^\uFEFF/, '').trim();
+  if (!s) throw new Error('Empty yt-dlp output');
+  try { return JSON.parse(s); } catch { /* fall through to line scan */ }
+  // --dump-json can emit one JSON object per line; take the first complete line.
+  for (const line of s.split(/\r?\n/)) {
+    const t = line.trim();
+    if (!t.startsWith('{')) continue;
+    try { return JSON.parse(t); } catch { /* keep scanning */ }
+  }
+  throw new Error('Could not parse yt-dlp JSON output');
 }
 
 // ---------------------------------------------------------------------------
@@ -333,15 +541,20 @@ app.get('/sw.js', (req, res) => {
   res.sendFile(path.join(ROOT, 'public', 'public', 'sw.js'));
 });
 
+// Serve the public folder (if present) for any extra assets.
+app.use(express.static(path.join(ROOT, 'public')));
+
 // ---------------------------------------------------------------------------
 // Health check
 // ---------------------------------------------------------------------------
-app.get('/api/health', (req, res) => {
+app.get('/api/health', async (req, res) => {
+  const bin = await ensureYtDlp();
   res.json({
     ok: true,
-    yt_dlp: fs.existsSync(YT_DLP),
+    yt_dlp: !!bin,
     ffmpeg: checkFfmpeg(),
-    active_jobs: activeJobCount,
+    active_jobs: activeJobsCount(),
+    platform: process.platform,
   });
 });
 
@@ -395,7 +608,10 @@ app.post('/api/info', (req, res, next) => {
     }
 
     if (!fs.existsSync(YT_DLP)) {
-      return res.status(500).json({ error: 'Download engine not available on server.' });
+      await ensureYtDlp();
+    }
+    if (!YT_DLP) {
+      return res.status(503).json({ error: 'Download engine is not available on the server. Please try again later.', code: 'ENGINE_UNAVAILABLE' });
     }
 
     // Serve from cache if the same URL was looked up recently (saves ~7 s yt-dlp call)
@@ -408,12 +624,19 @@ app.post('/api/info', (req, res, next) => {
     try {
       const infoArgs = [
         '--dump-json', '--no-playlist', '--no-warnings',
+        '--no-progress',
         url,
       ];
-      const result = await runYtDlp(infoArgs, INFO_TIMEOUT_MS);
-      info = JSON.parse(result.stdout.trim());
+      const result = await runYtDlp(infoArgs, INFO_TIMEOUT_MS, YT_DLP);
+      info = parseYtDlpJson(result.stdout);
     } catch (e) {
-      return res.status(500).json({ error: 'Unable to extract media information. The link may be private, deleted, or unsupported.' });
+      logExtractError('info', url, e);
+      let cls = classifyExtractError(e);
+      if (cls.code === 'EXTRACTION_FAILED') {
+        // Preserve backwards-compatible message for genuinely unknown failures.
+        cls = { ...cls, user: 'Unable to extract media information. The link may be private, deleted, or unsupported.' };
+      }
+      return res.status(cls.status).json({ error: cls.user, code: cls.code });
     }
 
     const { video, audio } = parseFormats(info);
@@ -432,7 +655,8 @@ app.post('/api/info', (req, res, next) => {
     infoCacheSet(url, payload);
     return res.json(payload);
   } catch (e) {
-    return res.status(500).json({ error: safeError(e) || 'Failed to fetch video info' });
+    console.error('[ClipKeep] /api/info unexpected error:', e.message);
+    return res.status(500).json({ error: 'Failed to fetch media information.', code: 'INTERNAL' });
   }
 });
 
@@ -445,12 +669,27 @@ function downloadWithYtDlp(id, url, kind, formatId, needsMerge, fmt, outputTempl
 
     if (kind === 'audio') {
       // -x: strip video, extract audio. --audio-quality 0 = best VBR.
-      args.push('-x', '--audio-format', fmt || 'mp3', '--audio-quality', '0');
+      // Without FFmpeg yt-dlp cannot transcode: fall back to keeping the container
+      // (m4a/webm/etc.) so audio downloads still work instead of failing outright.
+      args.push('-x', '--audio-quality', '0');
+      if (checkFfmpeg()) {
+        args.push('--audio-format', fmt || 'mp3');
+      } else if (fmt && ['m4a', 'webm', 'ogg', 'mp3'].includes(String(fmt).toLowerCase())) {
+        // Keep the native container when no cropper is available.
+        args.push('--audio-format', String(fmt).toLowerCase());
+      } else {
+        console.warn('[ClipKeep] FFmpeg unavailable — keeping native audio container');
+      }
       if (formatId) args.push('-f', formatId);
     } else if (needsMerge) {
       // Video-only stream — pair with best audio and let yt-dlp invoke
       // ffmpeg -c copy (stream copy, no re-encode). Measured: ~1 s for 78 MB.
-      if (formatId) {
+      if (!checkFfmpeg()) {
+        // No FFmpeg on the host: merging is impossible. Ask for a progressive
+        // format that already contains both streams so the download still has
+        // sound (better a lower resolution with audio than a silent file).
+        args.push('-f', formatId ? `${formatId}+bestaudio/${formatId}` : 'best');
+      } else if (formatId) {
         args.push(
           '-f', `${formatId}+bestaudio[ext=m4a]/${formatId}+bestaudio/best`,
           '--merge-output-format', 'mp4'
@@ -482,6 +721,13 @@ function downloadWithYtDlp(id, url, kind, formatId, needsMerge, fmt, outputTempl
       url
     );
 
+    // Final race guard: the job may have been cancelled while this function was
+    // being prepared. Do not spawn a process for a job that no longer exists.
+    const liveJob = jobs.get(id);
+    if (!liveJob || liveJob.cancelled) {
+      return reject(Object.assign(new Error('Job cancelled'), { code: 'CANCELLED', userMessage: 'Download cancelled.' }));
+    }
+
     const proc = spawn(YT_DLP, args, { stdio: ['pipe', 'pipe', 'pipe'] });
     activeDownloads.set(id, proc);
 
@@ -496,9 +742,11 @@ function downloadWithYtDlp(id, url, kind, formatId, needsMerge, fmt, outputTempl
     const timer = setTimeout(() => {
       if (!done) {
         done = true;
-        try { proc.kill('SIGTERM'); } catch {}
-        activeDownloads.delete(id);
-        reject(new Error('Download timed out'));
+        stopJobProcess(id);
+        const err = new Error('Download timed out');
+        err.userMessage = 'Download timed out. The source server is slow or the file is too large.';
+        err.code = 'TIMEOUT';
+        reject(err);
       }
     }, DOWNLOAD_TIMEOUT_MS);
 
@@ -595,11 +843,20 @@ function downloadWithYtDlp(id, url, kind, formatId, needsMerge, fmt, outputTempl
       clearTimeout(timer);
       activeDownloads.delete(id);
       const job = jobs.get(id);
+      if (job && job.cancelled) {
+        // Cancelled on purpose — not an error.
+        return resolve({ stderr, code, cancelled: true });
+      }
       if (code === 0 && job && !job.error) {
         resolve({ stderr, code });
       } else {
         const errMsg = stderr || `yt-dlp exited with code ${code}`;
-        reject(new Error(safeError({ message: errMsg }) || 'Download failed'));
+        const cls = classifyExtractError({ stderr: errMsg, code });
+        const err = new Error(cls.user);
+        err.userMessage = cls.user;
+        err.code = cls.code;
+        err.stderr = errMsg;
+        reject(err);
       }
     });
 
@@ -608,7 +865,11 @@ function downloadWithYtDlp(id, url, kind, formatId, needsMerge, fmt, outputTempl
       done = true;
       clearTimeout(timer);
       activeDownloads.delete(id);
-      reject(new Error(safeError(e) || 'Download process failed'));
+      const cls = classifyExtractError(e);
+      const err = new Error(cls.user);
+      err.userMessage = cls.user;
+      err.code = cls.code;
+      reject(err);
     });
   });
 }
@@ -638,19 +899,21 @@ app.post('/api/start', (req, res, next) => {
       return res.status(400).json({ error: 'Unsupported platform' });
     }
 
-    if (activeJobCount >= MAX_CONCURRENT_JOBS) {
+    if (activeJobsCount() >= MAX_CONCURRENT_JOBS) {
       return res.status(503).json({ error: 'Server is busy. Please try again shortly.' });
     }
 
     if (!fs.existsSync(YT_DLP)) {
-      return res.status(500).json({ error: 'Download engine not available on server.' });
+      await ensureYtDlp();
+    }
+    if (!YT_DLP) {
+      return res.status(503).json({ error: 'Download engine is not available on the server. Please try again later.', code: 'ENGINE_UNAVAILABLE' });
     }
 
     const id = uuidv4();
     const jobDir = path.join(TMP, id);
     fs.mkdirSync(jobDir, { recursive: true });
 
-    activeJobCount++;
     jobs.set(id, {
       state: 'queued',
       pct: 0,
@@ -660,7 +923,6 @@ app.post('/api/start', (req, res, next) => {
       filePath: null,
       jobDir,
       createdAt: Date.now(),
-      counted: true,   // FIX: flag used by cleanupJob to avoid double-decrement
       kind,
       url,
     });
@@ -741,10 +1003,10 @@ app.post('/api/start', (req, res, next) => {
       httpReq.setTimeout(DOWNLOAD_TIMEOUT_MS, () => {
         httpReq.destroy();
         const jj = jobs.get(id);
-        if (jj) { jj.state = 'error'; jj.error = 'Download timed out'; jj.processing = false; }
+        if (jj) { jj.state = 'error'; jj.code = 'TIMEOUT'; jj.error = 'Download timed out. The source server is slow or the file is too large.'; jj.processing = false; }
         cleanupJob(id);
         // Only send error response if we haven't responded yet (download hadn't started)
-        if (!expressResSent) { expressResSent = true; res.status(504).json({ error: 'Download timed out' }); }
+        if (!expressResSent) { expressResSent = true; res.status(504).json({ error: 'Download timed out', code: 'TIMEOUT' }); }
       });
 
       httpReq.on('error', (e) => {
@@ -772,6 +1034,9 @@ app.post('/api/start', (req, res, next) => {
     // Run the download in the background (after response is sent)
     setImmediate(async () => {
       try {
+        // Bail out if the job was cancelled or expired before we spawned anything.
+        const live = jobs.get(id);
+        if (!live || live.cancelled) return;
         const outTemplate = path.join(jobDir, '%(title)s.%(ext)s');
 
         // Look up whether this format_id requires a merge (video-only stream).
@@ -790,7 +1055,8 @@ app.post('/api/start', (req, res, next) => {
           }
         }
 
-        await downloadWithYtDlp(id, url, kind || 'video', format_id || null, needsMerge, fmt || 'mp3', outTemplate);
+        const result = await downloadWithYtDlp(id, url, kind || 'video', format_id || null, needsMerge, fmt || 'mp3', outTemplate);
+        if (result && result.cancelled) return;
 
         const finishedJob = jobs.get(id);
         if (!finishedJob) return; // was cleaned up (TTL or cancel)
@@ -823,15 +1089,22 @@ app.post('/api/start', (req, res, next) => {
         finishedJob.filePath = finalFile;
       } catch (e) {
         const j = jobs.get(id);
+        if (e && e.code === 'CANCELLED') return; // cancelled on purpose
+        // Server-side log with the technical detail; the client only sees a safe message.
+        console.error(`[ClipKeep] download failed for ${url}: ${String(e.stderr || e.message || e).slice(0, 500)}`);
         if (j) {
           j.state = 'error';
-          j.error = safeError(e) || 'Download failed';
+          j.error = e.userMessage || (e.code === 'ENGINE_UNAVAILABLE'
+            ? 'Download engine is not available on the server. Please try again later.'
+            : 'Download failed. Please try again.');
+          j.code = e.code || undefined;
           j.processing = false;
         }
       }
     });
   } catch (e) {
-    return res.status(500).json({ error: safeError(e) || 'Failed to start download' });
+    console.error('[ClipKeep] /api/start unexpected error:', e.message);
+    return res.status(500).json({ error: 'Failed to start download.', code: 'INTERNAL' });
   }
 });
 
@@ -851,6 +1124,7 @@ app.get('/api/progress/:id', (req, res) => {
     eta:      job.eta     || '',
     totalMB:  job.totalMB || '',
     error:    job.error,
+    code:     job.code || undefined,
     kind:     job.kind,
   });
 });
@@ -863,13 +1137,12 @@ app.post('/api/cancel/:id', (req, res) => {
   if (!job) {
     return res.status(404).json({ error: 'Job not found' });
   }
-  const proc = activeDownloads.get(req.params.id);
-  if (proc) {
-    try { proc.kill('SIGTERM'); } catch {}
-    activeDownloads.delete(req.params.id);
-  }
+  job.cancelled = true;
   job.state = 'cancelled';
   job.processing = false;
+  // Mark first so a background task that has not spawned yt-dlp yet can bail
+  // out before starting work, then kill anything already running.
+  stopJobProcess(req.params.id);
   cleanupJob(req.params.id);
   res.json({ ok: true });
 });
@@ -916,8 +1189,8 @@ app.get('/api/file/:id', (req, res) => {
   const stream = fs.createReadStream(job.filePath, { highWaterMark: 256 * 1024 });
   stream.pipe(res);
 
-  // FIX: Use cleanupJob so activeJobCount is decremented exactly once via the
-  // `counted` flag, rather than a manual inline decrement that can race with TTL.
+  // cleanupJob removes the temp files and releases the job; its concurrency
+  // slot is released as soon as the state becomes terminal (`done`).
   let finished = false;
   function onFinish() {
     if (finished) return;
@@ -959,9 +1232,14 @@ app.use((err, req, res, _next) => { // eslint-disable-line no-unused-vars
 // ---------------------------------------------------------------------------
 // Start server
 // ---------------------------------------------------------------------------
-const server = app.listen(PORT, '127.0.0.1', () => {
-  console.log(`ClipKeep backend running at http://127.0.0.1:${PORT}`);
-  console.log(`yt-dlp binary: ${fs.existsSync(YT_DLP) ? 'present' : 'MISSING'}`);
+// Bind to all interfaces on hosted platforms (so the platform's proxy can reach
+// us); keep the safer loopback bind for local desktop use.
+const HOST = process.env.HOST || (process.env.NODE_ENV === 'production' || process.env.RENDER || process.env.RAILWAY_ENVIRONMENT || process.env.FLY_APP_NAME || process.env.PORT ? '0.0.0.0' : '127.0.0.1');
+const server = app.listen(PORT, HOST, async () => {
+  console.log(`ClipKeep backend running at http://${HOST}:${PORT}`);
+  console.log(`platform: ${process.platform} (${process.arch})`);
+  if (!YT_DLP) await ensureYtDlp();
+  console.log(`yt-dlp binary: ${YT_DLP ? YT_DLP : 'MISSING'}`);
   console.log(`FFmpeg: ${checkFfmpeg() ? 'available' : 'NOT FOUND (video/audio merging will be limited)'}`);
 });
 
@@ -971,7 +1249,7 @@ const server = app.listen(PORT, '127.0.0.1', () => {
 function shutdown() {
   console.log('Shutting down, cleaning up temp files and active jobs...');
   for (const [id] of activeDownloads.entries()) {
-    try { activeDownloads.get(id).kill('SIGTERM'); } catch {}
+    killProcessTree(activeDownloads.get(id));
     activeDownloads.delete(id);
   }
   for (const [id] of jobs.entries()) {

@@ -1,6 +1,8 @@
 node_modules/
 .env
 .git/
+dist/
+.vercel
 *.log
 npm-debug.log*
 Thumbs.db

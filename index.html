@@ -199,6 +199,7 @@ dialog .x{position:absolute;top:12px;right:12px;border:0;background:var(--sf2);c
 <div id="prog" class="hid">
 <div class="pg"><i id="pgi"></i></div>
 <div class="hint" id="pgt"></div>
+<button class="btn g s" id="pCancel" type="button" style="margin-top:8px">Cancel download</button>
 </div>
 </div>
 <div class="sec">
@@ -291,10 +292,22 @@ Add ClipKeep to your home screen for quicker access.
 <button class="x2" id="tipX" type="button" aria-label="Dismiss" title="Dismiss">×</button>
 </div>
 
-<script>window.CLIPKEEP_API='';</script>
+<script>
+// Backend base URL. Leave empty when frontend and API share an origin (local
+// server or full-stack deployment). When the frontend is hosted separately
+// (e.g. Vercel static) set window.CLIPKEEP_API via VERCEL_API_URL at build
+// time, or open the page with ?api=https://your-backend.example.com
+window.CLIPKEEP_API = window.CLIPKEEP_API || '';
+if (!window.CLIPKEEP_API) {
+  try {
+    const q = new URLSearchParams(location.search).get('api');
+    if (q && /^https?:\/\//.test(q)) window.CLIPKEEP_API = q;
+  } catch {}
+}
+</script>
 <script>
 const $=id=>document.getElementById(id);
-const API_BASE=window.CLIPKEEP_API||'';
+const API_BASE=(window.CLIPKEEP_API||'').replace(/\/+$/,'');
 
 if('serviceWorker' in navigator){
   navigator.serviceWorker.register('/sw.js').catch(()=>{});
@@ -312,13 +325,20 @@ if('serviceWorker' in navigator){
     return;
   }
   try{
-    const hc=await fetch((window.CLIPKEEP_API||'')+'/api/health',{cache:'no-store'});
+    const base=(window.CLIPKEEP_API||'').replace(/\/+$/,'');
+    const hc=await fetch(base+'/api/health',{cache:'no-store'});
     if(!hc.ok)throw new Error('status '+hc.status);
+    const hj=await hc.json().catch(()=>({}));
+    if(hj&&hj.yt_dlp===false){
+      document.getElementById('status').innerHTML=
+        '<div class="msg er" style="margin-top:0"><span>&#9888;&#65039; Backend reachable, but the download engine (yt-dlp) is unavailable on the server. '
+        +'Please try again later.</span></div>';
+    }
   }catch(e){
     document.getElementById('status').innerHTML=
-      '<div class="msg er" style="margin-top:0"><span>&#9888;&#65039; Cannot reach the ClipKeep server. '
-      +'Make sure it is running (<b>start.bat</b> or <code>node server.js</code>), '
-      +'then <b>refresh this page</b>.</span></div>';
+      '<div class="msg er" style="margin-top:0"><span>&#9888;&#65039; Backend unavailable: cannot reach the ClipKeep server. '
+      +'Check your connection, or if you are running locally start it with <b>start.bat</b> (or <code>node server.js</code>) '
+      +'and refresh.</span></div>';
   }
 })();
 
@@ -341,13 +361,40 @@ const fmtSize=b=>b?(b>1e9?(b/1e9).toFixed(2)+' GB':(b/1e6).toFixed(1)+' MB'):'Si
 const fmtDur=s=>s?Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0'):'—';
 
 async function getInfo(url){
-const r=await fetch(API_BASE.replace(/\/+$/,'')+'/api/info',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url})});
+let r;
+try{
+r=await fetch(API_BASE+'/api/info',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url})});
+}catch{throw makeErr('Backend unavailable. Cannot reach the download server.','BACKEND_UNAVAILABLE');}
+if(r.status===404)throw makeErr('Backend unavailable: API endpoint not found. The server may be misconfigured.','BACKEND_UNAVAILABLE');
 const j=await r.json().catch(()=>({}));
-if(!r.ok)throw new Error(j.error||'Server error ('+r.status+')');
+if(!r.ok)throw makeErr(j.error||('Server error ('+r.status+')'),j.code,r.status);
+if(j&&j.note&&!(j.video&&j.video.length)&&!(j.audio&&j.audio.length))throw makeErr(j.note,'UNSUPPORTED');
 return j;
 }
 
-const netMsg=e=>{if(!(e instanceof TypeError))return e.message;if(location.protocol==='file:')return 'Open this page via the server (http://127.0.0.1:5000), not as a file.';return 'Cannot reach the server. Make sure it is running, then refresh.';};
+function makeErr(message,code,status){const e=new Error(message);if(code)e.code=code;if(status)e.status=status;return e;}
+
+// Map error codes / transport failures to clear, specific user-facing messages.
+function userMsg(e){
+if(!e)return 'Something went wrong. Please try again.';
+if(e instanceof TypeError)return location.protocol==='file:'
+?'Open this page via the server (http://127.0.0.1:5000), not as a file.'
+:'Backend unavailable. Cannot reach the download server. Check your connection.';
+if(e.name==='AbortError')return 'Download cancelled.';
+const c=e.code;
+if(c==='BACKEND_UNAVAILABLE')return 'Backend unavailable. The download server is offline or misconfigured.';
+if(c==='ENGINE_UNAVAILABLE')return 'The download engine is unavailable on the server. Please try again later.';
+if(c==='RATE_LIMIT')return 'The platform is rate-limiting requests right now. Please wait a moment and try again.';
+if(c==='TIMEOUT')return 'Download timed out. The source is slow or unavailable. Please try again.';
+if(c==='UNSUPPORTED')return 'This platform or link is not supported.';
+if(c==='PRIVATE_OR_RESTRICTED')return 'This media is private, login-only, or restricted in your region.';
+if(c==='NOT_FOUND')return 'This media was not found. It may have been deleted or made private.';
+if(c==='DRM')return 'This media is DRM-protected and cannot be downloaded.';
+if(e.status===429)return 'Too many requests. Please slow down and try again.';
+if(e.status>=500)return 'Extraction failed on the server. Please try again shortly.';
+return e.message||'Something went wrong. Please try again.';
+}
+const netMsg=userMsg;
 
 $('url').oninput=()=>{
 const v=$('url').value;
@@ -423,19 +470,34 @@ o.textContent='No audio available.';
 $('fv').onclick=()=>setKind('video');
 $('fa').onclick=()=>setKind('audio');
 
+let curJob=null;
+$('pCancel').onclick=async()=>{
+  if(curJob){try{await fetch(API_BASE+'/api/cancel/'+encodeURIComponent(curJob),{method:'POST'});}catch{}}
+  curJob=null;
+  $('prog').classList.add('hid');
+  note('Download cancelled.','in2');
+};
 async function dl(o,label){
-const B=API_BASE.replace(/\/+$/,''),box=$('prog'),bar=$('pgi'),txt=$('pgt');
+const B=API_BASE,box=$('prog'),bar=$('pgi'),txt=$('pgt');
 box.classList.remove('hid');bar.style.width='0%';txt.textContent='Starting…';note('');
+$('pCancel').disabled=false;
 const name=$('fname').value.trim()||(info&&info.title)||'';
 try{
-const r=await fetch(B+'/api/start',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:cur,name,...o})});
+let r;
+try{r=await fetch(B+'/api/start',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:cur,name,...o})});}
+catch{throw makeErr('Backend unavailable. Cannot reach the download server.','BACKEND_UNAVAILABLE');}
+if(r.status===404)throw makeErr('Backend unavailable: API endpoint not found.','BACKEND_UNAVAILABLE');
 const j=await r.json().catch(()=>({}));
-if(!r.ok)throw new Error(j.error||'Server error ('+r.status+')');
+if(!r.ok)throw makeErr(j.error||('Server error ('+r.status+')'),j.code,r.status);
+curJob=j.id;
 for(;;){
 await new Promise(f=>setTimeout(f,400));
-const pr=await fetch(B+'/api/progress/'+encodeURIComponent(j.id));
-const p=await pr.json().catch(()=>({}));
-if(!pr.ok||p.state==='error')throw new Error(p.error||'Download expired. Please try again.');
+let pr,p;
+for(let attempt=0;attempt<3;attempt++){
+  try{pr=await fetch(B+'/api/progress/'+encodeURIComponent(j.id));p=await pr.json().catch(()=>({}));break;}
+  catch{if(attempt===2)throw makeErr('Backend unavailable. Lost connection while downloading.','BACKEND_UNAVAILABLE');await new Promise(f=>setTimeout(f,800));}
+}
+if(!pr.ok||p.state==='error')throw makeErr(p.error||'Download expired. Please try again.',p.code,pr.status);
 if(p.state==='cancelled')throw new Error('Download cancelled.');
 bar.style.width=Math.min(p.pct||0,100)+'%';
 if(p.state==='done'){txt.textContent='Ready';break;}
@@ -443,12 +505,13 @@ if(p.state==='extracting')txt.textContent='Extracting information…';
 else if(p.state==='downloading'){let dl='Downloading · '+Math.round(p.pct||0)+'%';if(p.speed)dl+=' · '+p.speed;if(p.totalMB)dl+=' / '+p.totalMB+' MB';if(p.eta&&p.eta!=='NA')dl+=' · '+p.eta+' left';txt.textContent=dl;}else if(p.state==='processing')txt.textContent='Merging audio + video…';
 else txt.textContent=p.processing?'Working…':'Starting…';
 }
+curJob=null;
 bar.style.width='100%';
 txt.textContent="Handed to your browser\u2019s download manager.";
 const a=document.createElement('a');a.href=B+'/api/file/'+encodeURIComponent(j.id);a.rel='noopener';
 document.body.appendChild(a);a.click();a.remove();
 note('Download started. Check your Downloads folder or Files app.','ok',()=>dl(o,label));
-}catch(e){box.classList.add('hid');note(netMsg(e),'er',()=>dl(o,label))}
+}catch(e){curJob=null;box.classList.add('hid');note(netMsg(e),'er',()=>dl(o,label))}
 }
 
 $('thumb').onclick=async()=>{
