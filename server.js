@@ -222,11 +222,8 @@ for (const subnet of [
 ]) BLOCKED_IPS.addSubnet(subnet[0], subnet[1], 'ipv6');
 
 // ---------------------------------------------------------------------------
-// Info cache
-// Measured: yt-dlp PyInstaller startup costs ~2.8 s on this machine (Windows
-// Defender scans the EXE every invocation). Caching /api/info results means
-// repeated clicks on the same URL — retries, format switches — skip the second
-// yt-dlp call entirely and respond in <5 ms instead of ~7 s.
+// Info cache avoids repeating extractor work for the same URL during a
+// format-selection session. Cache latency depends on the deployment host.
 // TTL is 5 minutes: short enough that live/expiring streams get fresh URLs,
 // long enough to cover a normal format-pick session.
 // ---------------------------------------------------------------------------
@@ -275,6 +272,7 @@ function closeNetworkAgents() {
 // ---------------------------------------------------------------------------
 const jobs = new Map();
 const activeDownloads = new Map();
+const activeInfoProcesses = new Set();
 let activeInfoRequests = 0;
 const rateHits = new Map();
 
@@ -288,32 +286,36 @@ const rateHits = new Map();
 // terminates the tree; `child.kill` is used as a fallback.
 // ---------------------------------------------------------------------------
 function killProcessTree(child) {
-  if (!child || !child.pid) return;
+  if (!child || !child.pid) return Promise.resolve();
   const pid = child.pid;
   if (process.platform === 'win32') {
-    execFile('taskkill', ['/PID', String(pid), '/T'], { timeout: 8000 }, () => {});
-    const forceKill = setTimeout(() => {
-      execFile('taskkill', ['/PID', String(pid), '/T', '/F'], { timeout: 8000 }, () => {
-        if (child.exitCode === null) {
-          try { child.kill('SIGKILL'); } catch { /* already gone */ }
-        }
-      });
-    }, 2000);
-    forceKill.unref();
+    return new Promise(resolve => {
+      execFile('taskkill', ['/PID', String(pid), '/T'], { timeout: 8000 }, () => {});
+      const forceKill = setTimeout(() => {
+        execFile('taskkill', ['/PID', String(pid), '/T', '/F'], { timeout: 8000 }, () => {
+          if (child.exitCode === null) {
+            try { child.kill('SIGKILL'); } catch { /* already gone */ }
+          }
+          resolve();
+        });
+      }, 2000);
+    });
   } else {
     try { process.kill(-pid, 'SIGTERM'); } catch {
       if (child.exitCode === null) {
         try { child.kill('SIGTERM'); } catch { /* already gone */ }
       }
     }
-    const forceKill = setTimeout(() => {
-      try { process.kill(-pid, 'SIGKILL'); } catch {
-        if (child.exitCode === null) {
-          try { child.kill('SIGKILL'); } catch { /* already gone */ }
+    return new Promise(resolve => {
+      const forceKill = setTimeout(() => {
+        try { process.kill(-pid, 'SIGKILL'); } catch {
+          if (child.exitCode === null) {
+            try { child.kill('SIGKILL'); } catch { /* already gone */ }
+          }
         }
-      }
-    }, 2000);
-    forceKill.unref();
+        resolve();
+      }, 2000);
+    });
   }
 }
 
@@ -498,6 +500,16 @@ function cleanupJob(id) {
   jobs.delete(id);
 }
 
+function jobOutputBytes(directory) {
+  let total = 0;
+  for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+    const fullPath = path.join(directory, entry.name);
+    if (entry.isDirectory()) total += jobOutputBytes(fullPath);
+    else if (entry.isFile()) total += fs.statSync(fullPath).size;
+  }
+  return total;
+}
+
 // A job holds a concurrency slot only while it is still in flight. Terminal
 // jobs (done / error / cancelled) stay in the map so their file can be served
 // or their error polled, but they must NOT count against MAX_CONCURRENT_JOBS —
@@ -528,16 +540,57 @@ function runYtDlp(args, timeoutMs, binPath) {
   return new Promise((resolve, reject) => {
     const bin = binPath || YT_DLP;
     if (!bin) return reject({ err: new Error('yt-dlp binary not available'), stdout: '', stderr: '', code: 'ENOENT' });
-    // FIX: Removed the manual setTimeout — execFile's own timeout option is sufficient.
-    // Having both caused a second reject() after the process already died.
-    execFile(bin, args, { timeout: timeoutMs, maxBuffer: 50 * 1024 * 1024 }, (err, out, errOut) => {
-      const stdout = out ? out.toString() : '';
-      const stderr = errOut ? errOut.toString() : '';
-      if (err) {
-        reject({ err, stdout, stderr, code: err.code });
+    const proc = spawn(bin, args, {
+      stdio: ['ignore', 'pipe', 'pipe'],
+      detached: process.platform !== 'win32',
+    });
+    activeInfoProcesses.add(proc);
+    let stdout = '';
+    let stderr = '';
+    let outputBytes = 0;
+    let finished = false;
+    let timedOut = false;
+    let overflow = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      killProcessTree(proc);
+    }, timeoutMs);
+
+    function finish(error, code) {
+      if (finished) return;
+      finished = true;
+      clearTimeout(timer);
+      activeInfoProcesses.delete(proc);
+      if (error) reject({ err: error, stdout, stderr, code: error.code });
+      else resolve({ stdout, stderr, code });
+    }
+
+    proc.stdout.on('data', chunk => {
+      if (overflow) return;
+      outputBytes += chunk.length;
+      if (outputBytes > 50 * 1024 * 1024) {
+        overflow = true;
+        killProcessTree(proc);
       } else {
-        resolve({ stdout, stderr, code: 0 });
+        stdout += chunk.toString();
       }
+    });
+    proc.stderr.on('data', chunk => {
+      if (overflow) return;
+      outputBytes += chunk.length;
+      if (outputBytes > 50 * 1024 * 1024) {
+        overflow = true;
+        killProcessTree(proc);
+      } else {
+        stderr = (stderr + chunk.toString()).slice(-50 * 1024 * 1024);
+      }
+    });
+    proc.once('error', error => finish(error));
+    proc.once('close', code => {
+      if (timedOut) return finish(Object.assign(new Error('yt-dlp timed out'), { code: 'ETIMEDOUT' }));
+      if (overflow) return finish(Object.assign(new Error('yt-dlp output exceeded the limit'), { code: 'ENOBUFS' }));
+      if (code !== 0) return finish(Object.assign(new Error(`yt-dlp exited with code ${code}`), { code: code || 'EXTRACTION_FAILED' }));
+      finish(null, code);
     });
   });
 }
@@ -914,7 +967,7 @@ app.post('/api/info', (req, res, next) => {
       return res.status(503).json({ error: 'Download engine is not available on the server. Please try again later.', code: 'ENGINE_UNAVAILABLE' });
     }
 
-    // Serve from cache if the same URL was looked up recently (saves ~7 s yt-dlp call)
+    // Reuse metadata when the same URL was looked up recently.
     const cached = infoCacheGet(url);
     if (cached) {
       return res.json({ ...cached, _cached: true });
@@ -990,8 +1043,8 @@ function downloadWithYtDlp(id, url, kind, formatId, needsMerge, fmt, outputTempl
       }
       if (checkFfmpeg() && formatId) args.push('-f', formatId);
     } else if (needsMerge) {
-      // Video-only stream — pair with best audio and let yt-dlp invoke
-      // ffmpeg -c copy (stream copy, no re-encode). Measured: ~1 s for 78 MB.
+      // Pair video-only streams with audio and let yt-dlp stream-copy them
+      // through FFmpeg rather than re-encoding.
       if (!checkFfmpeg()) {
         const job = jobs.get(id);
         if (job) job.warning = 'FFmpeg is unavailable; the best video format that already includes audio will be downloaded.';
@@ -1014,11 +1067,10 @@ function downloadWithYtDlp(id, url, kind, formatId, needsMerge, fmt, outputTempl
       if (formatId) args.push('-f', formatId);
     }
 
-    // --concurrent-fragments 4: benchmarked fastest on YouTube without triggering
-    // HTTP 403 (N=8 hits rate-limit; N=2 is ~2× slower; N=4 is the sweet spot).
+    // Bound fragment parallelism to four requests; tune this for the deployment
+    // host and source platform rather than assuming one setting is universally fastest.
     //
-    // --progress-template: pipe-delimited structured output. Cleaner and faster
-    // to parse than regex on --newline output, and gives us ETA directly.
+    // --progress-template emits structured output with percent, speed, and ETA.
     //
     // NOTE: --no-part is intentionally NOT used. yt-dlp's merge step requires
     // the intermediate .part files so it can rename them before passing to
@@ -1026,9 +1078,10 @@ function downloadWithYtDlp(id, url, kind, formatId, needsMerge, fmt, outputTempl
     const PROG_TEMPLATE = '%(progress._percent_str)s|%(progress._speed_str)s|%(progress._eta_str)s|%(progress._total_bytes_str)s|%(progress.status)s';
     args.push(
       '--ignore-config',
-      '--max-filesize', `${Math.ceil(MAX_FILE_SIZE / (1024 * 1024))}M`,
+      '--max-filesize', String(MAX_FILE_SIZE),
       '--concurrent-fragments', '4',
       '--progress-template', `download:${PROG_TEMPLATE}`,
+      '--print', 'after_move:filepath',
       '--newline', '--no-playlist', '--no-warnings',
       url
     );
@@ -1048,6 +1101,7 @@ function downloadWithYtDlp(id, url, kind, formatId, needsMerge, fmt, outputTempl
     activeDownloads.set(id, proc);
 
     let stderr = '';
+    let stdoutRemainder = '';
     let done   = false;
     let observedSize = 0;
     // Track which stream we are on when merging (video=0, audio=1).
@@ -1093,8 +1147,19 @@ function downloadWithYtDlp(id, url, kind, formatId, needsMerge, fmt, outputTempl
     }, 250);
 
     proc.stdout.on('data', (data) => {
-      const text = data.toString();
-      for (const line of text.split('\n')) {
+      const lines = (stdoutRemainder + data.toString()).split('\n');
+      stdoutRemainder = lines.pop();
+      for (const line of lines) {
+        const printedPath = line.trim();
+        if (path.isAbsolute(printedPath)) {
+          const outputDir = `${path.resolve(path.dirname(outputTemplate))}${path.sep}`;
+          const resolvedPath = path.resolve(printedPath);
+          if (resolvedPath.startsWith(outputDir)) {
+            const job = jobs.get(id);
+            if (job) job.outputPath = resolvedPath;
+            continue;
+          }
+        }
         // Structured progress line: "pct%|speed|eta|total|status"
         if (line.includes('|')) {
           const parts = line.trim().split('|');
@@ -1192,6 +1257,25 @@ function downloadWithYtDlp(id, url, kind, formatId, needsMerge, fmt, outputTempl
       }
       if (!job) return resolve({ stderr, code, cancelled: true });
       if (code === 0 && job && !job.error) {
+        let outputBytes;
+        try {
+          outputBytes = jobOutputBytes(job.jobDir);
+        } catch (error) {
+          const err = new Error('Unable to verify the downloaded file size.');
+          err.userMessage = err.message;
+          err.code = 'OUTPUT_VERIFY_FAILED';
+          job.error = err.userMessage;
+          job.code = err.code;
+          return reject(err);
+        }
+        if (outputBytes > MAX_FILE_SIZE) {
+          const err = new Error(`File exceeds the configured ${fileLimitLabel()} download limit.`);
+          err.userMessage = err.message;
+          err.code = 'FILE_TOO_LARGE';
+          job.error = err.userMessage;
+          job.code = err.code;
+          return reject(err);
+        }
         resolve({ stderr, code });
       } else {
         const errMsg = stderr || `yt-dlp exited with code ${code}`;
@@ -1342,22 +1426,18 @@ app.post('/api/start', (req, res, next) => {
 
         if (finishedJob.state === 'error') return; // yt-dlp set error already
 
-        // Find the largest output file produced
-        let finalFile = null;
-        const entries = fs.readdirSync(jobDir);
-        for (const entry of entries) {
-          const full = path.join(jobDir, entry);
-          const stat = fs.statSync(full);
-          if (stat.isFile() && stat.size > 0) {
-            if (!finalFile || stat.size > fs.statSync(finalFile).size) {
-              finalFile = full;
-            }
-          }
+        let finalFile = finishedJob.outputPath;
+        if (!finalFile || !fs.existsSync(finalFile) || !fs.statSync(finalFile).isFile()) {
+          const candidates = fs.readdirSync(jobDir, { withFileTypes: true })
+            .filter(entry => entry.isFile() && !/\.(?:part|ytdl)$/i.test(entry.name))
+            .map(entry => path.join(jobDir, entry.name))
+            .filter(file => fs.statSync(file).size > 0);
+          finalFile = candidates.length === 1 ? candidates[0] : null;
         }
 
         if (!finalFile) {
           finishedJob.state = 'error';
-          finishedJob.error = 'No output file produced';
+          finishedJob.error = 'Unable to identify a final media file';
           finishedJob.processing = false;
           return;
         }
@@ -1526,14 +1606,24 @@ function startServer() {
   });
 
   let shuttingDown = false;
-  function shutdown() {
+  async function shutdown() {
     if (shuttingDown) return;
     shuttingDown = true;
     console.log('Shutting down, cleaning up temp files and active jobs...');
+    const processStops = [
+      ...activeDownloads.values(),
+      ...activeInfoProcesses,
+    ].map(killProcessTree);
+    activeDownloads.clear();
     for (const id of jobs.keys()) cleanupJob(id);
+    const serverClosed = new Promise(resolve => server.close(resolve));
     closeNetworkAgents();
-    server.close(() => process.exit(0));
-    setTimeout(() => process.exit(1), 15000).unref();
+    const shutdownTimeout = setTimeout(() => process.exit(1), 15000);
+    shutdownTimeout.unref();
+    await Promise.all(processStops);
+    await serverClosed;
+    clearTimeout(shutdownTimeout);
+    process.exit(0);
   }
   process.once('SIGTERM', shutdown);
   process.once('SIGINT', shutdown);
@@ -1549,7 +1639,7 @@ module.exports = {
     isPrivateIp, resolvePublicAddresses, validateUrl, detectPlatform,
     requestDirectResponse, runDirectDownload, stopDirectDownload,
     cleanupJob, expireJobs, activeJobsCount, killProcessTree,
-    checkFfmpeg, downloadWithYtDlp,
+    checkFfmpeg, runYtDlp, downloadWithYtDlp,
     closeNetworkAgents,
   },
   jobs,

@@ -95,8 +95,20 @@ The repo includes a `Dockerfile` (Node + FFmpeg + SHA-256-pinned Linux yt-dlp) a
 
 ```bash
 docker build -t clipkeep-backend .
-docker run -p 8080:8080 -e NODE_ENV=production clipkeep-backend
+docker run --init --memory=2g --cpus=2 --pids-limit=64 \
+  --security-opt=no-new-privileges:true \
+  -p 8080:8080 -e NODE_ENV=production clipkeep-backend
 ```
+
+The image runs as the unprivileged `node` user. Set CPU, memory, PID, and
+scratch-disk limits to match the host and configured download concurrency.
+Docker's default bridge network is **not** an SSRF egress policy: apply host
+or orchestrator egress rules that deny loopback, private, link-local, reserved,
+IPv6 ULA, and cloud-metadata destinations for the container (including
+yt-dlp/FFmpeg subprocesses), while allowing only the public DNS/HTTPS access
+the service requires. If the platform cannot enforce destination-level rules,
+use a filtering egress proxy. yt-dlp makes extractor/CDN requests itself, so
+Node's DNS pinning does not cover those secondary connections.
 
 ### Frontend (Vercel)
 

@@ -52,21 +52,44 @@ subprocesses.
 - Info lookups are deduplicated and concurrency-limited. Direct HTTP agents,
   rate-limit state, temporary storage, yt-dlp diagnostics, and download sizes
   are bounded or cleaned up.
+- yt-dlp's reported post-processing filepath is preferred over guessing from
+  the largest temporary file. Its final output directory is checked against the
+  configured size limit after process exit, closing a polling race.
+- Info-extraction yt-dlp processes now use detached POSIX process groups and
+  process-tree termination on timeout. Shutdown waits for graceful/forced
+  termination before exiting.
 - User-facing errors avoid internal diagnostics; logged URLs and diagnostic
   URLs have query strings and fragments redacted.
 
 ## Verification
 
-- `npm test`: 15 local tests passed, covering URL/IP/DNS checks, direct
+- `npm test`: 16 local tests passed, covering URL/IP/DNS checks, direct
   redirects, local streamed downloads, chunked size enforcement, timeout,
   cancellation, TTL cleanup, simultaneous transfers, job-cap enforcement,
-  yt-dlp process-tree cancellation, and FFmpeg argument/fallback behavior.
+  yt-dlp process-tree cancellation and timeout cleanup, exact post-exit size
+  enforcement, and FFmpeg argument/fallback behavior.
 - Frontend build and JavaScript syntax checks passed.
 - The server started successfully and `/api/health` returned `200`; private
   IPv6 input was rejected.
 - No dependencies were added.
 
-Real FFmpeg muxing, audio/video playback and synchronization, Windows process
-termination, and performance benchmarking were not verified in this
-environment. FFmpeg is not installed here; conversion behavior was checked
-with controlled fake executables, not a real media transcode.
+- The Docker image built successfully and runs as UID/GID 1000 (`node`).
+- In the image, generated 4-second MP4 (H.264/AAC) and WebM (VP8/Opus) files
+  were probed; both had audio and video streams, with start offsets of 0 ms and
+  14 ms respectively. MP3 and M4A conversions decoded to non-silent audio
+  (RMS 2888.3 for each synthetic sine-wave fixture).
+- A one-run loopback benchmark used a generated 32 MiB response and compared
+  basic `http.get().pipe()` with the secure stream path. One transfer measured
+  220.4 vs 277.3 MiB/s (0.145 vs 0.115 s); four concurrent transfers measured
+  472.6 vs 414.3 MiB/s aggregate (0.271 vs 0.309 s). CPU ranged 93–99%; peak
+  process RSS ranged 85–144 MiB. This is a noisy local control, not a
+  before/after production-network benchmark and does not establish a speed
+  improvement.
+
+Real platform downloads, yt-dlp-to-FFmpeg integration on externally sourced
+media, Windows process termination, and representative network-performance
+benchmarks remain unverified. FFmpeg/FFprobe are unavailable on the host, but
+were available in the validated Docker image. Production must configure
+host/orchestrator egress controls for yt-dlp's secondary requests and enforce
+container CPU, memory, PID, and scratch-disk limits; Docker bridge networking
+alone does not provide those controls.

@@ -25,6 +25,18 @@ setInterval(() => {}, 1000);
 fs.chmodSync(testEngine, 0o755);
 process.env.YT_DLP_PATH = testEngine;
 process.env.CLIPKEEP_ENGINE_STATE = engineStateDir;
+const outputEngine = path.join(engineStateDir, 'output-yt-dlp');
+fs.writeFileSync(outputEngine, `#!/usr/bin/env node
+const fs = require('fs');
+const path = require('path');
+const args = process.argv.slice(2);
+const template = args[args.indexOf('-o') + 1];
+const output = template.replace('%(title)s.%(ext)s', 'fixture.webm');
+fs.writeFileSync(output, Buffer.alloc(Number(process.env.CLIPKEEP_TEST_OUTPUT_SIZE)));
+fs.writeFileSync(path.join(path.dirname(output), 'limit-argument.txt'), args[args.indexOf('--max-filesize') + 1]);
+process.stdout.write(output + '\\n');
+`);
+fs.chmodSync(outputEngine, 0o755);
 
 const dns = require('dns').promises;
 const originalLookup = dns.lookup;
@@ -333,6 +345,42 @@ test('API cancellation terminates yt-dlp and its descendant process', async () =
   assert.ok(!state || state === 'Z', `yt-dlp descendant remains active (state=${state})`);
 });
 
+test('info-process timeout kills descendants and yt-dlp output size is checked after exit', async () => {
+  fs.rmSync(path.join(engineStateDir, 'parent.pid'), { force: true });
+  fs.rmSync(path.join(engineStateDir, 'worker.pid'), { force: true });
+  await assert.rejects(helpers.runYtDlp([], 150, testEngine), { code: 'ETIMEDOUT' });
+  const workerPid = Number(fs.readFileSync(path.join(engineStateDir, 'worker.pid'), 'utf8'));
+  await wait(100);
+  let state = '';
+  try { state = fs.readFileSync(`/proc/${workerPid}/stat`, 'utf8').split(' ')[2]; } catch {}
+  assert.ok(!state || state === 'Z', `timed-out yt-dlp descendant remains active (state=${state})`);
+
+  const smallDir = fs.mkdtempSync(path.join(os.tmpdir(), 'clipkeep-test-ytdlp-size-'));
+  process.env.CLIPKEEP_TEST_OUTPUT_SIZE = '512';
+  createJob('yt-small', smallDir);
+  const smallTemplate = path.join(smallDir, '%(title)s.%(ext)s');
+  await helpers.downloadWithYtDlp(
+    'yt-small', 'https://youtube.com/watch?v=fixture', 'video', null, false, 'mp3', smallTemplate, outputEngine,
+  );
+  assert.equal(jobs.get('yt-small').outputPath, path.join(smallDir, 'fixture.webm'));
+  assert.equal(fs.readFileSync(path.join(smallDir, 'limit-argument.txt'), 'utf8'), '1024');
+  helpers.cleanupJob('yt-small');
+
+  const largeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'clipkeep-test-ytdlp-limit-'));
+  process.env.CLIPKEEP_TEST_OUTPUT_SIZE = '2048';
+  createJob('yt-large', largeDir);
+  await assert.rejects(
+    helpers.downloadWithYtDlp(
+      'yt-large', 'https://youtube.com/watch?v=fixture', 'video', null, false, 'mp3',
+      path.join(largeDir, '%(title)s.%(ext)s'), outputEngine,
+    ),
+    { code: 'FILE_TOO_LARGE' },
+  );
+  assert.equal(jobs.get('yt-large').code, 'FILE_TOO_LARGE');
+  helpers.cleanupJob('yt-large');
+  delete process.env.CLIPKEEP_TEST_OUTPUT_SIZE;
+});
+
 test('audio fallback does not ask yt-dlp to transcode without FFmpeg', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'clipkeep-test-audio-'));
   const argsFile = path.join(dir, 'args.json');
@@ -378,7 +426,7 @@ test('FFmpeg-enabled audio conversion requests the selected output format and be
   const childCode = `
     const path = require('path');
     const { helpers, jobs } = require('./server');
-    jobs.set('audio-with-ffmpeg', { cancelled: false });
+    jobs.set('audio-with-ffmpeg', { cancelled: false, jobDir: process.env.CLIPKEEP_TEST_DIR });
     helpers.downloadWithYtDlp(
       'audio-with-ffmpeg', 'https://youtube.com/watch?v=fixture',
       'audio', '140', false, 'mp3', path.join(process.env.CLIPKEEP_TEST_DIR, 'out.%(ext)s'),

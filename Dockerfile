@@ -34,6 +34,7 @@ COPY public ./public
 ENV NODE_ENV=production
 ENV PORT=8080
 # server.js resolves the yt-dlp binary from PATH on Linux automatically.
+USER node
 EXPOSE 8080
 
 CMD ["node", "server.js"]
