@@ -177,6 +177,11 @@ test('allows the configured frontend origin across API routes and rejects other 
 
   for (const [route, init] of [
     ['/api/health', { headers: { Origin: origin } }],
+    ['/api/info', {
+      method: 'POST',
+      headers: { Origin: origin, 'Content-Type': 'application/json' },
+      body: JSON.stringify({}),
+    }],
     ['/api/progress/missing-job', { headers: { Origin: origin } }],
     ['/api/file/missing-job', { headers: { Origin: origin } }],
     ['/api/cancel/missing-job', { method: 'POST', headers: { Origin: origin } }],
