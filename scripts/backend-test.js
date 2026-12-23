@@ -11,7 +11,7 @@ process.env.MAX_FILE_SIZE_BYTES = '1024';
 process.env.MAX_CONCURRENT_JOBS = '4';
 process.env.DIRECT_IDLE_TIMEOUT_MS = '200';
 process.env.FFMPEG_PATH = path.join(os.tmpdir(), 'clipkeep-missing-ffmpeg');
-process.env.CLIPKEEP_API_ORIGINS = 'https://clip-keep-woad.vercel.app';
+process.env.CLIPKEEP_API_ORIGINS = 'https://clip-keep-8u9n.vercel.app';
 const engineStateDir = fs.mkdtempSync(path.join(os.tmpdir(), 'clipkeep-engine-test-'));
 const testEngine = path.join(engineStateDir, 'fake-yt-dlp');
 fs.writeFileSync(testEngine, `#!/usr/bin/env node
@@ -161,8 +161,43 @@ test('health, syntax-level configuration and FFmpeg detection', async () => {
   assert.equal(helpers.checkFfmpeg(), false);
 });
 
+test('GET / returns HTTP 200 and serves the ClipKeep homepage', async () => {
+  const response = await fetch(apiBase + '/');
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get('content-type') || '', /text\/html/);
+  assert.match(await response.text(), /<title>ClipKeep/);
+});
+
+test('Vercel build requires an HTTPS backend URL and embeds it in the homepage', () => {
+  const response = spawnSync(process.execPath, ['scripts/build-frontend.js'], {
+    cwd: path.join(__dirname, '..'),
+    encoding: 'utf8',
+    env: { ...process.env, VERCEL: '1', CLIPKEEP_API_URL: '', VERCEL_API_URL: '' },
+  });
+  assert.notEqual(response.status, 0);
+  assert.match(response.stderr, /Set CLIPKEEP_API_URL/);
+
+  const configuredBuild = spawnSync(process.execPath, ['scripts/build-frontend.js'], {
+    cwd: path.join(__dirname, '..'),
+    encoding: 'utf8',
+    env: {
+      ...process.env,
+      VERCEL: '1',
+      CLIPKEEP_API_URL: 'https://backend.example.test/',
+      VERCEL_API_URL: '',
+    },
+  });
+  assert.equal(configuredBuild.status, 0, configuredBuild.stderr);
+
+  const html = fs.readFileSync(path.join(__dirname, '..', 'dist', 'index.html'), 'utf8');
+  assert.match(html, /<title>ClipKeep/);
+  assert.match(html, /window\.CLIPKEEP_API = "https:\/\/backend\.example\.test";/);
+  const vercelConfig = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'vercel.json'), 'utf8'));
+  assert.deepEqual(vercelConfig.rewrites, [{ source: '/', destination: '/index.html' }]);
+});
+
 test('allows the configured frontend origin across API routes and rejects other origins', async () => {
-  const origin = 'https://clip-keep-woad.vercel.app';
+  const origin = 'https://clip-keep-8u9n.vercel.app';
   const preflight = await fetch(apiBase + '/api/start', {
     method: 'OPTIONS',
     headers: {

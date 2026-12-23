@@ -3,6 +3,12 @@
   "buildCommand": "node scripts/build-frontend.js",
   "outputDirectory": "dist",
   "framework": null,
+  "rewrites": [
+    {
+      "source": "/",
+      "destination": "/index.html"
+    }
+  ],
   "headers": [
     {
       "source": "/sw.js",
