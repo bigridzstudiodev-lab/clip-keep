@@ -15,6 +15,17 @@ const DIST = path.join(ROOT, 'dist');
 const API_URL = (process.env.CLIPKEEP_API_URL || process.env.VERCEL_API_URL || '')
   .trim().replace(/\/+$/, '');
 
+if (process.env.VERCEL === '1') {
+  let apiUrl;
+  try {
+    apiUrl = new URL(API_URL);
+  } catch {}
+  if (!apiUrl || apiUrl.protocol !== 'https:' || apiUrl.username || apiUrl.password) {
+    console.error('[build-frontend] Set CLIPKEEP_API_URL to the HTTPS URL of the deployed backend before building on Vercel.');
+    process.exit(1);
+  }
+}
+
 fs.rmSync(DIST, { recursive: true, force: true });
 fs.mkdirSync(DIST, { recursive: true });
 

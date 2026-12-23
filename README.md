@@ -85,11 +85,19 @@ The repo includes a `Dockerfile` (Node + FFmpeg + SHA-256-pinned Linux yt-dlp) a
    - Fly.io: `fly launch` from the repo.
 2. Set env vars as needed:
    - `NODE_ENV=production` (server binds `0.0.0.0`)
-   - `CLIPKEEP_API_ORIGINS=https://clip-keep-woad.vercel.app` (optional CORS allowlist)
+   - `CLIPKEEP_API_ORIGINS=https://clip-keep-8u9n.vercel.app` (frontend CORS allowlist; update for your production frontend domain)
    - `YT_DLP_PATH` (optional override; defaults to `yt-dlp` on PATH)
    - `FFMPEG_PATH` (optional override; defaults to `ffmpeg` on PATH)
 3. Note the public URL, e.g. `https://clipkeep-backend.onrender.com`.
 4. Verify `https://YOUR-BACKEND/api/health` → `{"ok":true,"yt_dlp":true,"ffmpeg":true,...}`.
+
+### Frontend (Vercel)
+
+Set the Vercel project environment variable `CLIPKEEP_API_URL` to the actual
+HTTPS backend URL (for example, `https://YOUR-BACKEND.onrender.com`), then
+redeploy. The Vercel build fails if this is missing or not HTTPS, preventing
+the static frontend from silently sending API requests to the Vercel origin.
+`vercel.json` explicitly rewrites `GET /` to the generated `/index.html`.
 
 The host firewall script and systemd units below require root access to a Linux
 Docker host. They are not installed by `render.yaml` and are not applicable to
@@ -170,7 +178,8 @@ and injects the backend URL into `window.CLIPKEEP_API`.
 3. Verify the live site: paste a public link → media info loads → download
    works.
 
-You can also override at runtime with `https://clip-keep-woad.vercel.app/?api=https://YOUR-BACKEND-HOST`.
+You can also override at runtime with
+`https://clip-keep-8u9n.vercel.app/?api=https://YOUR-BACKEND-HOST`.
 
 ### Full-stack on one host (simplest)
 

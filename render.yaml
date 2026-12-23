@@ -14,4 +14,4 @@ services:
       - key: NODE_ENV
         value: production
       - key: CLIPKEEP_API_ORIGINS
-        value: "https://clip-keep-woad.vercel.app"  # allowed frontend origins (optional)
+        value: "https://clip-keep-8u9n.vercel.app"  # production frontend origin
