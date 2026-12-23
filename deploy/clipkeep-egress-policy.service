@@ -1,0 +1,15 @@
+[Unit]
+Description=ClipKeep Docker egress firewall policy
+Requires=docker.service
+After=docker.service
+PartOf=docker.service
+Before=clipkeep-backend.service
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/clipkeep-egress-policy.env
+ExecStart=/bin/sh /usr/local/sbin/clipkeep-egress-policy
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

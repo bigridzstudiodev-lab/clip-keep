@@ -1,0 +1,16 @@
+[Unit]
+Description=ClipKeep backend container
+Requires=docker.service clipkeep-egress-policy.service
+After=docker.service clipkeep-egress-policy.service
+PartOf=docker.service
+
+[Service]
+Type=simple
+ExecStartPre=/usr/bin/docker network inspect clipkeep-egress
+ExecStart=/usr/bin/docker run --rm --name clipkeep-backend --init --network clipkeep-egress --ip 172.31.252.2 --ip6 fd42:636c:6970:1::2 --memory=2g --cpus=2 --pids-limit=64 --security-opt=no-new-privileges:true -p 8080:8080 --env-file /etc/clipkeep-backend.env clipkeep-backend
+ExecStop=/usr/bin/docker stop --time 10 clipkeep-backend
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

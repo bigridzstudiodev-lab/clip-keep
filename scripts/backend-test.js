@@ -381,6 +381,88 @@ test('info-process timeout kills descendants and yt-dlp output size is checked a
   delete process.env.CLIPKEEP_TEST_OUTPUT_SIZE;
 });
 
+test('Docker egress policy blocks reserved destinations for both IP families', {
+  skip: typeof process.getuid !== 'function' || process.getuid() !== 0,
+}, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'clipkeep-egress-test-'));
+  const firewallLog = path.join(dir, 'rules.log');
+  fs.writeFileSync(path.join(dir, 'iptables'), `#!/bin/sh
+printf 'ipv4 %s\\n' "$*" >> "$CLIPKEEP_FIREWALL_LOG"
+case " $* " in *" -C "*) exit 1;; esac
+exit 0
+`);
+  fs.writeFileSync(path.join(dir, 'ip6tables'), `#!/bin/sh
+printf 'ipv6 %s\\n' "$*" >> "$CLIPKEEP_FIREWALL_LOG"
+case " $* " in *" -C "*) exit 1;; esac
+exit 0
+`);
+  fs.chmodSync(path.join(dir, 'iptables'), 0o755);
+  fs.chmodSync(path.join(dir, 'ip6tables'), 0o755);
+  const script = path.join(__dirname, 'install-docker-egress-policy.sh');
+  const result = spawnSync('sh', [script], {
+    encoding: 'utf8',
+    env: {
+      ...process.env,
+      PATH: `${dir}:${process.env.PATH}`,
+      CLIPKEEP_FIREWALL_LOG: firewallLog,
+      CLIPKEEP_DOCKER_IPV4_SUBNET: '172.31.252.0/29',
+      CLIPKEEP_DOCKER_IPV6_SUBNET: 'fd42:636c:6970:1::/64',
+      CLIPKEEP_DOCKER_EXTRA_IPV4_CIDRS: '198.51.100.12/32',
+      CLIPKEEP_DOCKER_EXTRA_IPV6_CIDRS: '2001:4860:4860::8888/128',
+    },
+  });
+  assert.equal(result.status, 0, result.stderr);
+  const rules = fs.readFileSync(firewallLog, 'utf8');
+  assert.match(rules, /-d 169\.254\.0\.0\/16 -j DROP/);
+  assert.match(rules, /-d 168\.63\.129\.16\/32 -j DROP/);
+  assert.match(rules, /-d fc00::\/7 -j DROP/);
+  assert.match(rules, /-d 64:ff9b::\/96 -j DROP/);
+  assert.match(rules, /-d 198\.51\.100\.12\/32 -j DROP/);
+  assert.match(rules, /-d 2001:4860:4860::8888\/128 -j DROP/);
+  assert.match(rules, /-I DOCKER-USER -s 172\.31\.252\.0\/29 -j CLIPKEEP-DOCKER-EGRESS/);
+  assert.match(rules, /-I DOCKER-USER -s fd42:636c:6970:1::\/64 -j CLIPKEEP-DOCKER-EGRESS/);
+  assert.match(rules, /-I INPUT -s 172\.31\.252\.0\/29 -j CLIPKEEP-DOCKER-HOST/);
+  assert.match(rules, /-I INPUT -s fd42:636c:6970:1::\/64 -j CLIPKEEP-DOCKER-HOST/);
+  const ruleLines = rules.split('\n');
+  const extraDropIndex = ruleLines.findIndex(line =>
+    line.startsWith('ipv4') && line.includes('-d 198.51.100.12/32') && line.includes('CLIPKEEP-DOCKER-HOST'));
+  const hostReturnIndex = ruleLines.findIndex(line =>
+    line.startsWith('ipv4') && line.includes('-A CLIPKEEP-DOCKER-HOST -j RETURN'));
+  assert.ok(extraDropIndex >= 0 && extraDropIndex < hostReturnIndex);
+
+  const failedDir = path.join(dir, 'ipv6-failure');
+  fs.mkdirSync(failedDir);
+  fs.writeFileSync(path.join(failedDir, 'iptables'), `#!/bin/sh
+printf 'ipv4 %s\\n' "$*" >> "$CLIPKEEP_FIREWALL_LOG"
+case " $* " in *" -C "*) exit 1;; esac
+exit 0
+`);
+  fs.writeFileSync(path.join(failedDir, 'ip6tables'), `#!/bin/sh
+printf 'ipv6 %s\\n' "$*" >> "$CLIPKEEP_FIREWALL_LOG"
+case " $* " in *" -I "*) exit 1;; esac
+case " $* " in *" -C "*) exit 1;; esac
+exit 0
+`);
+  fs.chmodSync(path.join(failedDir, 'iptables'), 0o755);
+  fs.chmodSync(path.join(failedDir, 'ip6tables'), 0o755);
+  const failureLog = path.join(failedDir, 'rules.log');
+  const failed = spawnSync('sh', [script], {
+    encoding: 'utf8',
+    env: {
+      ...process.env,
+      PATH: `${failedDir}:${process.env.PATH}`,
+      CLIPKEEP_FIREWALL_LOG: failureLog,
+      CLIPKEEP_DOCKER_IPV4_SUBNET: '172.31.252.0/29',
+      CLIPKEEP_DOCKER_IPV6_SUBNET: 'fd42:636c:6970:1::/64',
+    },
+  });
+  assert.notEqual(failed.status, 0);
+  const failedRules = fs.readFileSync(failureLog, 'utf8');
+  assert.match(failedRules, /ipv6 .* -I /);
+  assert.doesNotMatch(failedRules, /ipv4 .* -A |ipv4 .* -I /);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
 test('audio fallback does not ask yt-dlp to transcode without FFmpeg', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'clipkeep-test-audio-'));
   const argsFile = path.join(dir, 'args.json');

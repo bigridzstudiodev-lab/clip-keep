@@ -9,7 +9,7 @@ resource limits, and yt-dlp provisioning.
 | # | Severity | Finding | Status |
 |---|---|---|---|
 | 1 | Critical | yt-dlp was fetched from a mutable `latest` release without integrity verification. | Fixed for automatic provisioning and Docker images. |
-| 2 | High | User-controlled URLs lacked DNS/IP validation and direct-download redirects could reach private destinations. | Fixed for direct downloads; extractor-managed yt-dlp requests remain a deployment egress-control limitation. |
+| 2 | High | User-controlled URLs lacked DNS/IP validation and direct-download redirects could reach private destinations. | Direct requests are pinned; yt-dlp secondary requests are mitigated by the dedicated Docker egress policy and ordered systemd units when installed. |
 
 ### 1. Mutable yt-dlp download
 
@@ -35,9 +35,15 @@ timeouts are enforced.
 
 **Remaining limitation:** yt-dlp performs its own extractor and CDN requests
 after the initial URL has been validated. Those follow-on requests cannot be
-DNS-pinned by ClipKeep’s Node HTTP client. Production deployments should apply
-outbound firewall or network-policy controls to the backend and yt-dlp
-subprocesses.
+DNS-pinned by ClipKeep’s Node HTTP client. The repository now includes
+`scripts/install-docker-egress-policy.sh`, which installs Docker-host
+`DOCKER-USER` rules for a dedicated bridge subnet and blocks private, reserved,
+link-local, and cloud-metadata destinations for both IP families. This
+mitigation applies only when operators create the documented network, run the
+script successfully, and persist/reapply its rules after Docker or host
+restarts; the supplied systemd units order policy installation before the
+backend and reapply after Docker restarts. An unrestricted proxy or a manual
+container attached to an unfiltered network remains outside the protection.
 
 ## Additional fixes in this change
 
@@ -63,17 +69,20 @@ subprocesses.
 
 ## Verification
 
-- `npm test`: 16 local tests passed, covering URL/IP/DNS checks, direct
+- `npm test`: 17 local tests passed, covering URL/IP/DNS checks, direct
   redirects, local streamed downloads, chunked size enforcement, timeout,
   cancellation, TTL cleanup, simultaneous transfers, job-cap enforcement,
   yt-dlp process-tree cancellation and timeout cleanup, exact post-exit size
-  enforcement, and FFmpeg argument/fallback behavior.
+  enforcement, FFmpeg argument/fallback behavior, and the host egress-rule
+  generation for IPv4 and IPv6.
 - Frontend build and JavaScript syntax checks passed.
 - The server started successfully and `/api/health` returned `200`; private
   IPv6 input was rejected.
 - No dependencies were added.
 
-- The Docker image built successfully and runs as UID/GID 1000 (`node`).
+- The Docker image built successfully and runs as UID/GID 1000 (`node`). The
+  host firewall script syntax and generated rule set were checked using local
+  stub firewall commands; live host firewall enforcement was not changed.
 - In the image, generated 4-second MP4 (H.264/AAC) and WebM (VP8/Opus) files
   were probed; both had audio and video streams, with start offsets of 0 ms and
   14 ms respectively. MP3 and M4A conversions decoded to non-silent audio

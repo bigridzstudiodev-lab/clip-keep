@@ -95,20 +95,61 @@ The repo includes a `Dockerfile` (Node + FFmpeg + SHA-256-pinned Linux yt-dlp) a
 
 ```bash
 docker build -t clipkeep-backend .
-docker run --init --memory=2g --cpus=2 --pids-limit=64 \
-  --security-opt=no-new-privileges:true \
-  -p 8080:8080 -e NODE_ENV=production clipkeep-backend
+docker network create --driver bridge --ipv6 \
+  --subnet 172.31.252.0/29 --gateway 172.31.252.1 \
+  --subnet fd42:636c:6970:1::/64 --gateway fd42:636c:6970:1::1 \
+  clipkeep-egress
+sudo env CLIPKEEP_DOCKER_IPV4_SUBNET=172.31.252.0/29 \
+  CLIPKEEP_DOCKER_IPV6_SUBNET=fd42:636c:6970:1::/64 \
+  sh scripts/install-docker-egress-policy.sh
 ```
 
 The image runs as the unprivileged `node` user. Set CPU, memory, PID, and
 scratch-disk limits to match the host and configured download concurrency.
-Docker's default bridge network is **not** an SSRF egress policy: apply host
-or orchestrator egress rules that deny loopback, private, link-local, reserved,
-IPv6 ULA, and cloud-metadata destinations for the container (including
-yt-dlp/FFmpeg subprocesses), while allowing only the public DNS/HTTPS access
-the service requires. If the platform cannot enforce destination-level rules,
-use a filtering egress proxy. yt-dlp makes extractor/CDN requests itself, so
-Node's DNS pinning does not cover those secondary connections.
+Choose non-overlapping subnets for the dedicated bridge. The host script
+installs idempotent IPv4/IPv6 `DOCKER-USER` rules scoped to that subnet; it
+blocks loopback, private, link-local, reserved, and cloud metadata destinations
+at the packet layer, including redirects and yt-dlp/FFmpeg secondary requests.
+Set `CLIPKEEP_DOCKER_EXTRA_IPV4_CIDRS` or
+`CLIPKEEP_DOCKER_EXTRA_IPV6_CIDRS` to comma-separated additional destination
+CIDRs, including any public addresses assigned to host/VPC services.
+Persist and reapply the policy after host reboot or Docker firewall recreation,
+attach ClipKeep only to the filtered network (never host networking or another
+unfiltered network), and start it only after the policy script succeeds. The
+default Docker bridge by itself does not provide this protection. If deployment
+requires an egress proxy, it must enforce the same destination restrictions.
+
+For reboot and Docker-restart ordering, use the supplied systemd units rather
+than a container restart policy. Install the firewall script and units, create
+the two environment files, then enable the units:
+
+```bash
+sudo install -D -m 0755 scripts/install-docker-egress-policy.sh \
+  /usr/local/sbin/clipkeep-egress-policy
+sudo install -m 0644 deploy/clipkeep-egress-policy.service \
+  /etc/systemd/system/clipkeep-egress-policy.service
+sudo install -m 0644 deploy/clipkeep-backend.service \
+  /etc/systemd/system/clipkeep-backend.service
+sudo tee /etc/clipkeep-egress-policy.env >/dev/null <<'EOF'
+CLIPKEEP_DOCKER_IPV4_SUBNET=172.31.252.0/29
+CLIPKEEP_DOCKER_IPV6_SUBNET=fd42:636c:6970:1::/64
+EOF
+sudo tee /etc/clipkeep-backend.env >/dev/null <<'EOF'
+NODE_ENV=production
+PORT=8080
+MAX_CONCURRENT_JOBS=2
+MAX_FILE_SIZE_BYTES=536870912
+EOF
+sudo systemctl daemon-reload
+sudo systemctl enable --now clipkeep-egress-policy.service clipkeep-backend.service
+```
+
+The backend unit requires the policy unit and connects only to the filtered
+network; systemd restarts both after Docker restarts. Do not set a Docker
+`--restart` policy for this container or attach it to another network. Check
+that the chosen bridge ranges do not overlap host/VPN networks. An IPv6
+firewall-chain failure prevents the policy unit and dependent backend from
+starting.
 
 ### Frontend (Vercel)
 
