@@ -91,6 +91,12 @@ The repo includes a `Dockerfile` (Node + FFmpeg + SHA-256-pinned Linux yt-dlp) a
 3. Note the public URL, e.g. `https://clipkeep-backend.onrender.com`.
 4. Verify `https://YOUR-BACKEND/api/health` → `{"ok":true,"yt_dlp":true,"ffmpeg":true,...}`.
 
+The host firewall script and systemd units below require root access to a Linux
+Docker host. They are not installed by `render.yaml` and are not applicable to
+the Vercel frontend. On a managed backend platform, verify that it provides
+destination-level egress filtering for both IP families and metadata endpoints;
+do not assume this repository's host policy is active there.
+
 **Any VPS / Docker host:**
 
 ```bash
