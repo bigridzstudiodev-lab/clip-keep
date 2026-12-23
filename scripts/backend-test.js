@@ -11,6 +11,7 @@ process.env.MAX_FILE_SIZE_BYTES = '1024';
 process.env.MAX_CONCURRENT_JOBS = '4';
 process.env.DIRECT_IDLE_TIMEOUT_MS = '200';
 process.env.FFMPEG_PATH = path.join(os.tmpdir(), 'clipkeep-missing-ffmpeg');
+process.env.CLIPKEEP_API_ORIGINS = 'https://clip-keep-woad.vercel.app';
 const engineStateDir = fs.mkdtempSync(path.join(os.tmpdir(), 'clipkeep-engine-test-'));
 const testEngine = path.join(engineStateDir, 'fake-yt-dlp');
 fs.writeFileSync(testEngine, `#!/usr/bin/env node
@@ -158,6 +159,41 @@ test('health, syntax-level configuration and FFmpeg detection', async () => {
   assert.equal(health.yt_dlp, true);
   assert.equal(health.ffmpeg, false);
   assert.equal(helpers.checkFfmpeg(), false);
+});
+
+test('allows the configured frontend origin across API routes and rejects other origins', async () => {
+  const origin = 'https://clip-keep-woad.vercel.app';
+  const preflight = await fetch(apiBase + '/api/start', {
+    method: 'OPTIONS',
+    headers: {
+      Origin: origin,
+      'Access-Control-Request-Method': 'POST',
+      'Access-Control-Request-Headers': 'content-type',
+    },
+  });
+  assert.equal(preflight.status, 204);
+  assert.equal(preflight.headers.get('access-control-allow-origin'), origin);
+  assert.match(preflight.headers.get('access-control-allow-methods') || '', /\bPOST\b/);
+
+  for (const [route, init] of [
+    ['/api/health', { headers: { Origin: origin } }],
+    ['/api/progress/missing-job', { headers: { Origin: origin } }],
+    ['/api/file/missing-job', { headers: { Origin: origin } }],
+    ['/api/cancel/missing-job', { method: 'POST', headers: { Origin: origin } }],
+    ['/api/start', {
+      method: 'POST',
+      headers: { Origin: origin, 'Content-Type': 'application/json' },
+      body: JSON.stringify({}),
+    }],
+  ]) {
+    const response = await fetch(apiBase + route, init);
+    assert.equal(response.headers.get('access-control-allow-origin'), origin, route);
+  }
+
+  const blocked = await fetch(apiBase + '/api/health', {
+    headers: { Origin: 'https://untrusted.example' },
+  });
+  assert.equal(blocked.headers.has('access-control-allow-origin'), false);
 });
 
 test('returns safe JSON errors for malformed bodies', async () => {
